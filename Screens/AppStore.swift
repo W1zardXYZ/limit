@@ -130,6 +130,12 @@ final class AppStore {
         if !current.waiting.isEmpty { hasSent?() }
     }
 
+    /// Whether the Gatekeeper answers on this device. Not on the Mac, where the server always does.
+    var answersHere: Bool {
+        get { sync.map { $0.answersHere ?? false } ?? true }
+        set { sync?.answersHere = newValue; remember(sync) }
+    }
+
     /// Only where the state is kept in a file as well.
     private func remember(_ sync: SyncSettings?) {
         if fileURL != nil { try? SyncSettings.save(sync) }

@@ -18,13 +18,23 @@ struct ModelView: View {
     var body: some View {
         Form {
             Group {
-                if let info {
+                #if os(iOS)
+                if store.sync != nil {
                     Section {
-                        Picker("Run on", selection: $settings.source) {
-                            Text(service.home).tag(ModelSettings.Source.onDevice)
-                            Text("Your AI server").tag(ModelSettings.Source.server)
+                        Picker("Answers come from", selection: .init(get: { store.answersHere }, set: { choose(answersHere: $0) })) {
+                            Text("Limit server").tag(false)
+                            Text(Device.kind).tag(true)
                         }
                         .pickerStyle(.segmented)
+                    } footer: { Text(store.answersHere ? "Only this \(Device.kind) uses the model chosen here." : "Your messages go to your Limit server. All devices share the model chosen here.") }
+                }
+                #endif
+                if let info {
+                    Section {
+                        Picker("Model from", selection: place) {
+                            Text("Apple Intelligence").tag(ModelSettings.ServerKind?.none)
+                            ForEach(ModelSettings.ServerKind.allCases) { Text($0.title).tag(ModelSettings.ServerKind?.some($0)) }
+                        }
                     } footer: { Text(explanation(info)) }
                     if settings.source == .server { server(info) }
                     Section {
@@ -44,14 +54,11 @@ struct ModelView: View {
         }
         .themedList()
         .navigationTitle("AI model")
-        .task {
-            do {
-                let loaded = try await service.load()
-                (info, settings) = (loaded, loaded.settings)
-            } catch { status = .bad(error.localizedDescription) }
-        }
+        .task { await load() }
         .onChange(of: settings) { old, new in
-            if old.address != new.address || old.serverKind != new.serverKind { models = [] }
+            if old.resolvedAddress != new.resolvedAddress || old.serverKind != new.serverKind { models = [] }
+            // Its list is public, so there is something to choose from at once.
+            if new.source == .server, new.serverKind == .openRouter, old.source != new.source || old.serverKind != new.serverKind { run(find) }
         }
         // Chosen is saved at once, typed is saved when it is done.
         .onChange(of: [settings.source.rawValue, settings.serverKind.rawValue, models.contains(settings.model) ? settings.model : ""]) { saveQuietly() }
@@ -60,32 +67,60 @@ struct ModelView: View {
 
     @ViewBuilder
     private func server(_ info: ModelInfo) -> some View {
-        Section("Server") {
-            Picker("Type", selection: $settings.serverKind) { ForEach(ModelSettings.ServerKind.allCases) { Text($0.title).tag($0) } }
-            TextField("Address", text: $settings.address, prompt: Text(verbatim: settings.serverKind.exampleAddress)).addressField().onSubmit { run(find) }
-            SecureField("API key", text: $key, prompt: Text(info.hasKey ? "Saved. Type to replace it." : "If it needs one"))
+        let isOpenRouter = settings.serverKind == .openRouter
+        Section(settings.serverKind == .custom ? "Server" : settings.serverKind.title) {
+            if !isOpenRouter { TextField("Address", text: $settings.address, prompt: Text(verbatim: settings.serverKind.exampleAddress)).addressField().onSubmit { run(find) } }
+            SecureField("API key", text: $key, prompt: Text(info.hasKey ? "Saved. Type to replace it." : isOpenRouter ? "API key" : "API key, if it needs one")).onSubmit(saveQuietly)
             if info.hasKey { Button("Remove the API key", role: .destructive) { run { key = ""; self.info = try await service.save(ModelEdit(settings: settings, key: "")); return "Removed." } } }
+            if isOpenRouter, !info.hasKey, let page = URL(string: "https://openrouter.ai/settings/keys") { Link("Get a key", destination: page) }
         }
         Section {
-            Button("Find models") { run(find) }.disabled(isBusy || settings.address.isEmpty)
-            if models.isEmpty {
-                TextField("Model name", text: $settings.model).literalField().onSubmit(saveQuietly)
-            } else {
+            if !models.isEmpty {
                 Picker("Model", selection: $settings.model) {
-                    if !models.contains(settings.model) { Text("Choose").tag(settings.model) }
+                    if !models.contains(settings.model) { Text(settings.model.isEmpty ? "Choose" : settings.model).tag(settings.model) }
                     ForEach(models, id: \.self) { Text($0).tag($0) }
                 }
             }
+            if models.isEmpty || isOpenRouter { TextField("Model name", text: $settings.model).literalField().onSubmit(saveQuietly) }
+            Button("Find models") { run(find) }.disabled(isBusy || settings.resolvedAddress.isEmpty)
         } header: { Text("Model") } footer: { Text(hint) }
     }
 
+    /// Apple's model, or where another one is.
+    private var place: Binding<ModelSettings.ServerKind?> {
+        Binding { settings.source == .onDevice ? nil : settings.serverKind } set: { kind in
+            var new = settings
+            new.source = kind == nil ? .onDevice : .server
+            if let kind, kind != new.serverKind { (new.serverKind, new.model) = (kind, "") }
+            settings = new
+        }
+    }
+
+    private func load() async {
+        do {
+            let loaded = try await service.load()
+            (info, settings) = (loaded, loaded.settings)
+        } catch { status = .bad(error.localizedDescription) }
+    }
+
+    private func choose(answersHere: Bool) {
+        Task {
+            try? await save()
+            (info, status, key, models) = (nil, nil, "", [])
+            store.answersHere = answersHere
+            await load()
+        }
+    }
+
     private func explanation(_ info: ModelInfo) -> String {
-        if settings.source == .onDevice { return info.builtInProblem ?? "Uses Apple Intelligence. Your messages stay on \(service.home.lowercasedFirst)." }
+        if settings.source == .onDevice { return info.builtInProblem ?? "Your messages stay on \(service.home.lowercasedFirst)." }
+        if settings.serverKind == .openRouter { return "Your messages, instructions and memory go to OpenRouter and the company that runs the model. Free models may keep them." }
         return "Your messages, instructions and memory go to this server and nowhere else."
     }
 
     private var hint: String {
         switch settings.serverKind {
+        case .openRouter: "Models ending in “:free” cost nothing. All others use up credit on your OpenRouter account."
         case .ollama: "On your computer, let Ollama listen on the network: turn on “Expose Ollama to the network” in its settings."
         case .lmStudio: "In LM Studio, start the server in Developer and turn on “Serve on Local Network”."
         case .custom: "Any server with an OpenAI-style API works. Use https outside your own network."

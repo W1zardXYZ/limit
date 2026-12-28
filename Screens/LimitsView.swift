@@ -20,6 +20,7 @@ struct LimitsView: View {
                     pauseLength
                     timeIsUp
                     #if !SCREEN_TIME
+                    places
                     youTube
                     #endif
                 }
@@ -50,6 +51,18 @@ struct LimitsView: View {
                 Text("When time is up")
                 Spacer()
                 Text(store.state.extraTimeNeedsGatekeeper == true ? "Ask the Gatekeeper" : "Ask me why").foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
+            }
+            .card().contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var places: some View {
+        NavigationLink { PlacesView() } label: {
+            HStack {
+                Text("Addresses and apps")
+                Spacer()
                 Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
             }
             .card().contentShape(.rect)
@@ -172,6 +185,8 @@ struct RuleEditor: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var picksApps = false
+    /// Sites and apps typed in here. Kept once the rule is.
+    @State private var fresh: [Addition] = []
     #if SCREEN_TIME
     @State private var selection = FamilyActivitySelection()
     #endif
@@ -218,7 +233,7 @@ struct RuleEditor: View {
                 rule.apps = selection.applications.compactMap { app in app.token.flatMap { GuardedApp($0, name: app.localizedDisplayName) } }
             }
             #else
-            .sheet(isPresented: $picksApps) { AppPicker(selected: $rule.apps).sheetSize(width: 400) }
+            .sheet(isPresented: $picksApps) { AppPicker(selected: $rule.apps, fresh: $fresh).sheetSize(width: 400) }
             #endif
         }
     }
@@ -275,6 +290,8 @@ struct RuleEditor: View {
 
     private func save() {
         store.update { state in
+            let new = fresh.filter { place in rule.apps.contains { $0.id == place.id } }
+            if !new.isEmpty { state.additions = (state.additions ?? []) + new }
             if let index = state.rules.firstIndex(where: { $0.id == rule.id }) { state.rules[index] = rule } else { state.rules.append(rule) }
         }
         Reminders.askPermission()
@@ -303,14 +320,33 @@ private struct DayPicker: View {
 #if !SCREEN_TIME
 private struct AppPicker: View {
     @Binding var selected: [GuardedApp]
+    @Binding var fresh: [Addition]
+    @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State private var customName = ""
+    @State private var typed = ""
+    @State private var problem: String?
+
+    private var all: [GuardedApp] {
+        let known = AppCatalog.apps + store.state.ownApps + fresh.map { GuardedApp(id: $0.id, name: $0.name) }
+        return known + selected.filter { app in !known.contains { $0.id == app.id } }
+    }
+
+    private func add() {
+        do {
+            var state = store.state
+            state.additions = (state.additions ?? []) + fresh
+            let place = try state.addition(from: typed)
+            fresh.append(place)
+            selected.append(GuardedApp(id: place.id, name: place.name))
+            (typed, problem) = ("", nil)
+        } catch { problem = error.localizedDescription }
+    }
 
     var body: some View {
         NavigationStack {
             List {
                 Group {
-                    ForEach(AppCatalog.apps + selected.filter { AppCatalog.app($0.id) == nil }) { app in
+                    ForEach(all) { app in
                         let isOn = selected.contains { $0.id == app.id }
                         Button { if isOn { selected.removeAll { $0.id == app.id } } else { selected.append(app) } } label: {
                             HStack {
@@ -322,16 +358,12 @@ private struct AppPicker: View {
                         }
                         .buttonStyle(.plain).accessibilityAddTraits(isOn ? .isSelected : [])
                     }
-                    Section("Another app") {
+                    Section {
                         HStack {
-                            TextField("Name", text: $customName)
-                            Button("Add") {
-                                selected.append(GuardedApp(id: "custom-\(UUID().uuidString)", name: customName.trimmingCharacters(in: .whitespaces)))
-                                customName = ""
-                            }
-                            .disabled(customName.trimmingCharacters(in: .whitespaces).isEmpty)
+                            TextField("example.com or Steam", text: $typed).literalField().onSubmit(add)
+                            Button("Add", action: add).disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
                         }
-                    }
+                    } header: { Text("Something else") } footer: { Text(problem ?? "An address, or the name of an app.").foregroundStyle(problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.coral)) }
                 }
                 .listRowBackground(Color.card)
             }

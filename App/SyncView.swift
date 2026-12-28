@@ -17,7 +17,7 @@ struct SyncView: View {
                         LabeledContent("Server", value: sync.address)
                         LabeledContent("Last sync", value: sync.lastSync?.formatted(date: .omitted, time: .standard) ?? "Never")
                         if !sync.waiting.isEmpty { LabeledContent("Waiting to be sent", value: "\(sync.waiting.count)") }
-                    } footer: { Text("Rules, passes and time used are the same on every connected device. Your model choice stays on this one.") }
+                    } footer: { Text("Rules, passes and time used are the same on every connected device.") }
                     Section {
                         if let invite {
                             Text("\(invite.code.prefix(3)) \(invite.code.suffix(3))").font(.system(size: 44, weight: .heavy, design: .rounded)).monospacedDigit()

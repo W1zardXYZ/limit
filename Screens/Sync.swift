@@ -5,6 +5,8 @@ struct SyncSettings: Codable, Equatable {
     var address: String
     var waiting: [Change] = []
     var lastSync: Date?
+    /// This device's own model answers, although there is a server.
+    var answersHere: Bool?
 
     private static var fileURL: URL { .applicationSupportDirectory.appending(path: "sync.json") }
 

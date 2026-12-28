@@ -49,6 +49,7 @@ struct Status: Codable, Sendable {
     var extraTimeNeedsGatekeeper: Bool
 }
 
+private struct KnownApp: Codable { var id: String; var name: String; var urlScheme: String?; var sites: [String]; var macApps: [String] }
 private struct VisitRequest: Codable { var service: String; var minutes: Int; var reason: String? }
 private struct PairRequest: Codable { var code: String; var name: String }
 private struct PairReply: Codable { var key: String }
@@ -89,7 +90,7 @@ struct API: Sendable {
         api.get("status") { _, _ in try await json(status()) }
         api.get("state") { _, context in try await json(hub.sync(SyncRequest(changes: []), by: context.device)) }
         api.post("invite") { _, _ in try json(await pairing.invite()) }
-        api.get("catalog") { _, _ in try json(AppCatalog.apps) }
+        api.get("catalog") { _, _ in try json(AppCatalog.entries.map { KnownApp(id: $0.app.id, name: $0.app.name, urlScheme: $0.app.urlScheme, sites: $0.sites, macApps: $0.macApps) }) }
         api.get("log") { request, _ in
             let count = request.uri.queryParameters.get("last", as: Int.self) ?? 100
             return try json(await hub.log(last: min(max(count, 1), 1000)), dates: .iso8601)
@@ -199,7 +200,9 @@ struct API: Sendable {
         let state = await hub.state, now = Date.now
         func milliseconds(_ date: Date) -> Double { (date.timeIntervalSince1970 * 1000).rounded() }
         let services = state.guardedApps.compactMap { app -> Status.Service? in
-            guard let entry = AppCatalog.entries.first(where: { $0.app.id == app.id }) else { return nil }
+            let entry = state.entry(app)
+            // Something only an iPhone has.
+            guard !entry.sites.isEmpty || !entry.macApps.isEmpty else { return nil }
             var service = Status.Service(id: app.id, name: app.name, sites: entry.sites, access: .open)
             switch state.access(for: app.id, at: now) {
             case .open(let until): service.until = until.map(milliseconds)

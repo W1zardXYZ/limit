@@ -173,11 +173,12 @@ struct GatekeeperProfile: Codable, Hashable, Sendable {
 struct ModelSettings: Codable, Hashable, Sendable {
     enum Source: String, Codable, Sendable { case onDevice, server }
     enum ServerKind: String, Codable, CaseIterable, Identifiable, Sendable {
-        case ollama, lmStudio, custom
+        case openRouter, ollama, lmStudio, custom
         var id: Self { self }
-        var title: String { switch self { case .ollama: "Ollama"; case .lmStudio: "LM Studio"; case .custom: "Other" } }
+        var title: String { switch self { case .openRouter: "OpenRouter"; case .ollama: "Ollama"; case .lmStudio: "LM Studio"; case .custom: "Other" } }
         var exampleAddress: String {
             switch self {
+            case .openRouter: ModelSettings.openRouter
             case .ollama: "http://my-mac.local:11434"
             case .lmStudio: "http://my-mac.local:1234"
             case .custom: "https://ai.example.com/v1"
@@ -189,6 +190,10 @@ struct ModelSettings: Codable, Hashable, Sendable {
     var serverKind = ServerKind.ollama
     var address = ""
     var model = ""
+
+    static let openRouter = "https://openrouter.ai/api/v1"
+    /// Where the messages go. OpenRouter is always in the same place, whatever was typed for another server.
+    var resolvedAddress: String { serverKind == .openRouter ? Self.openRouter : address }
 }
 
 /// How YouTube looks in a browser with the extension.
@@ -202,6 +207,35 @@ struct VideoSettings: Codable, Hashable, Sendable {
     var shortestSeconds: Int?
     /// Optional, like everything added later, so files and devices from before still work.
     var onlySubscriptions: Bool?
+}
+
+/// What the user added to something Limit knows, or all there is about a site or app of their own.
+struct Addition: Codable, Hashable, Identifiable, Sendable {
+    /// The same as the `GuardedApp` it belongs to.
+    var id: String
+    var name: String
+    var sites: [String] = []
+    /// By name, as the Mac shows it, or by bundle identifier.
+    var macApps: [String] = []
+
+    /// What people type or paste, as a domain with an optional path: `https://www.example.com/fun/?a=1` becomes `example.com/fun`.
+    /// `nil` if it isn't an address. The browser extension does the same in `sites.js`.
+    static func site(from typed: String) -> String? {
+        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let parts = URLComponents(string: text.contains("://") ? text : "https://" + text), ["http", "https"].contains(parts.scheme?.lowercased()), var host = parts.host?.lowercased() else { return nil }
+        if host.hasPrefix("www.") { host.removeFirst(4) }
+        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard labels.count > 1, labels.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") } }) else { return nil }
+        let path = parts.percentEncodedPath.trimmingCharacters(in: ["/"]), site = path.isEmpty ? host : "\(host)/\(path)"
+        return site.count <= 200 ? site : nil
+    }
+
+    /// Every device sends its own version, so the limits are kept here.
+    var cleaned: Addition {
+        func unique(_ all: [String], _ most: Int) -> [String] { var seen = Set<String>(); return Array(all.filter { seen.insert($0.lowercased()).inserted }.prefix(most)) }
+        let apps = macApps.map { String($0.filter { !$0.isNewline }.trimmingCharacters(in: .whitespaces).prefix(80)) }.filter { !$0.isEmpty }
+        return Addition(id: id, name: String(name.filter { !$0.isNewline }.trimmingCharacters(in: .whitespaces).prefix(40)), sites: unique(sites.compactMap(Self.site), 30), macApps: unique(apps, 20))
+    }
 }
 
 struct AppState: Codable, Sendable {
@@ -224,4 +258,5 @@ struct AppState: Codable, Sendable {
     var ideas: [String]?
     /// Whether more time right after a visit needs the Gatekeeper, or just a reason.
     var extraTimeNeedsGatekeeper: Bool?
+    var additions: [Addition]?
 }

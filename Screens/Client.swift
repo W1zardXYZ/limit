@@ -42,9 +42,13 @@ struct Client: Codable, Equatable, Sendable {
         var errorDescription: String? {
             switch self {
             case .badAddress: "That server address isn't valid."
-            case .unknownKey: "The server doesn't know this Mac. Connect it again."
+            case .unknownKey: "The server doesn't know this device. Connect it again."
             case .wrongCode: "That code isn't right, or it has expired."
+            #if os(iOS)
+            case .oldServer: "Your Limit server is older than this app. Update it."
+            #else
             case .oldServer: "An older Limit server is running, probably in a terminal. Stop it there with Ctrl-C and Limit starts its own."
+            #endif
             case .unreachable: "Can't reach the Limit server."
             case .server(let message): message
             }

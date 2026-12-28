@@ -20,6 +20,16 @@ export function isOpen(service, now = Date.now()) {
   return service.access === "open" && (service.until == null || service.until > now);
 }
 
+/// What people type or paste, as a domain with an optional path. `null` if it isn't an address. The server does the same.
+export function siteFrom(typed) {
+  try {
+    const url = new URL(typed.includes("://") ? typed.trim() : `https://${typed.trim()}`), host = url.hostname.toLowerCase().replace(/^www\./, ""), path = url.pathname.replace(/^\/+|\/+$/g, "");
+    if (!/^https?:$/.test(url.protocol) || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)) return null;
+    const site = path ? `${host}/${path}` : host;
+    return site.length <= 200 ? site : null;
+  } catch { return null; }
+}
+
 export function networkRules(status) {
   const rules = status.services.filter((service) => !isOpen(service)).flatMap((service) =>
     service.sites.map((site) => ({

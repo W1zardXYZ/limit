@@ -3,10 +3,16 @@
 // Loaded into guarded sites when their time ends, and always on YouTube, which also needs it for single videos.
 
 globalThis.limitCover ??= (() => {
+  const mine = " · Limit";
   const limit = new URL(chrome.runtime.getURL("")).origin, isCalm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const clear = { backdropFilter: "blur(0px) saturate(1) brightness(1)", opacity: 0 }, faded = { backdropFilter: "blur(0px) saturate(0.35) brightness(0.82)", opacity: 0.55 },
     gone = { backdropFilter: "blur(22px) saturate(0.25) brightness(0.6)", opacity: 1 };
   let host, layer, veil, tint, note, frame, kind, waiting, media = [], fading, title, marking, ending;
+
+  /// After the extension was reloaded or updated, scripts of the old one live on in open pages, but nothing in them works.
+  const isAlive = () => Boolean(chrome.runtime?.id);
+  document.querySelectorAll("limit-cover").forEach((old) => old.remove());
+  if (document.title.endsWith(mine)) document.title = document.title.slice(0, -mine.length);
 
   // MARK: The last minute
 
@@ -26,6 +32,7 @@ globalThis.limitCover ??= (() => {
     layer.append(note);
     if (!isCalm) note.animate({ opacity: [0, 1], transform: ["translateY(-20px)", "none"] }, { duration: 900, easing: "ease-out" });
     const step = () => {
+      if (!isAlive()) return calm(0);
       const left = Math.max(0, Math.ceil((until - Date.now()) / 1000)), depth = 14 * (1 - Math.min(left, 60) / 60);
       // Said once by screen readers, counted for the eyes only.
       label.textContent = left > 50 ? "1 minute left" : left > 0 ? `${left} s left` : "Finish this one";
@@ -81,9 +88,11 @@ globalThis.limitCover ??= (() => {
   /// Limit on the Mac covers guarded tabs itself, unless the title says that this one is taken care of.
   function mark() {
     const set = () => {
-      if (document.title.endsWith(" · Limit")) return;
+      if (!isAlive()) return hide();
+      if (frame && document.body) document.body.inert = true;
+      if (document.title.endsWith(mine)) return;
       title = document.title;
-      document.title += " · Limit";
+      document.title += mine;
     };
     clearInterval(marking);
     marking = setInterval(set, 1000);
@@ -101,7 +110,7 @@ globalThis.limitCover ??= (() => {
     // Without the same color scheme the browser would paint the frame white.
     frame.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0;background:none;color-scheme:dark;opacity:0";
     frame.title = "Limit";
-    const mine = frame, before = layer.querySelectorAll("iframe"), missing = setTimeout(() => {
+    const current = frame, before = layer.querySelectorAll("iframe"), missing = setTimeout(() => {
       hide();
       chrome.runtime.sendMessage({ type: "coverFailed" });
     }, 5000);
@@ -109,11 +118,11 @@ globalThis.limitCover ??= (() => {
       clearTimeout(missing);
       // The landscape shows through before the page is quite gone.
       await new Promise((resolve) => setTimeout(resolve, isSlow ? 1700 : 100));
-      if (frame !== mine) return;
-      await mine.animate({ opacity: [0, 1] }, { duration: isSlow ? 2600 : 600, easing: "ease-in-out", fill: "forwards" }).finished;
+      if (frame !== current) return;
+      await current.animate({ opacity: [0, 1] }, { duration: isSlow ? 2600 : 600, easing: "ease-in-out", fill: "forwards" }).finished;
       await darkened;
       before.forEach((element) => element.remove());
-      if (frame === mine) veil.style.visibility = tint.style.visibility = "hidden";
+      if (frame === current) veil.style.visibility = tint.style.visibility = "hidden";
     };
     frame.src = chrome.runtime.getURL(`gate.html?over=1&${query}`);
     layer.append(frame);
@@ -150,7 +159,7 @@ globalThis.limitCover ??= (() => {
     removeEventListener("visibilitychange", waiting, true);
     clearInterval(marking);
     clearInterval(fading);
-    if (document.title.endsWith(" · Limit")) document.title = title;
+    if (document.title.endsWith(mine)) document.title = title;
     const [oldHost, oldFrame, oldNote, players] = [host, frame, note, media], milliseconds = isSlow && !isCalm ? 1800 : 0;
     if (oldHost) {
       layer.style.pointerEvents = "none";

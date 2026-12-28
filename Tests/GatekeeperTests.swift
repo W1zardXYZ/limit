@@ -51,6 +51,28 @@ struct GatekeeperTests {
         #expect(StubServer.requests[0].url?.absoluteString == "http://stub/v1/chat/completions")
     }
 
+    @Test func offersFreeModelsOfOpenRouter() async throws {
+        func model(_ id: String, output: String = "text", parameter: String = "temperature") -> String { #"{"id":"\#(id)","architecture":{"output_modalities":["\#(output)"]},"supported_parameters":["\#(parameter)"]}"# }
+        let all = [model("z/paid"), model("b/one:free"), model("~a/latest:free"), model("a/tools:free", parameter: "tools"), model("a/music:free", output: "audio"), model("a/two:free")] + ServerModel.picks.reversed().map { model($0) }
+        StubServer.answers = [(200, #"{"data":[\#(all.joined(separator: ","))]}"#)]
+        let settings = ModelSettings(source: .server, serverKind: .openRouter, address: "http://elsewhere.local")
+        let server = try ServerModel(address: settings.resolvedAddress, apiKey: "k", session: StubServer.session)
+        #expect(try await server.models() == ServerModel.picks + ["a/two:free", "b/one:free"])
+        #expect(StubServer.requests.last?.url?.absoluteString == "https://openrouter.ai/api/v1/models")
+    }
+
+    @Test(arguments: [(401, "API key"), (402, "credit"), (429, "another one")])
+    func explainsWhatOpenRouterRefuses(code: Int, word: String) async throws {
+        let body = #"{"error":{"message":"No","code":\#(code)}}"#
+        // Some come with a 200.
+        for status in [code, 200] {
+            StubServer.answers = [(status, body)]
+            let server = try ServerModel(address: ModelSettings.openRouter, apiKey: "k", session: StubServer.session)
+            let error = await #expect(throws: GatekeeperError.self) { try await server.chat(model: "m", instructions: "", messages: []) }
+            #expect(error?.localizedDescription.contains(word) == true)
+        }
+    }
+
     @Test func reportsServerErrors() async throws {
         StubServer.answers = [(401, "bad key")]
         let server = try ServerModel(address: "http://stub", apiKey: nil, session: StubServer.session)
@@ -89,6 +111,10 @@ struct ModelEditTests {
         #expect(ModelEdit(settings: settings("http://elsewhere.local")).resolvedKey(saved: "k", for: old) == nil)
         #expect(ModelEdit(settings: settings("http://elsewhere.local"), key: "new").resolvedKey(saved: "k", for: old) == "new")
         #expect(ModelEdit(settings: old, key: "").resolvedKey(saved: "k", for: old) == nil)
+        var openRouter = old
+        openRouter.serverKind = .openRouter
+        #expect(ModelEdit(settings: openRouter).resolvedKey(saved: "k", for: old) == nil, "the typed address doesn't count")
+        #expect(ModelEdit(settings: old).resolvedKey(saved: "k", for: openRouter) == nil)
     }
 
     @Test func theEarliestStartCountsEverywhere() throws {

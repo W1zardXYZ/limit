@@ -97,7 +97,7 @@ struct GatekeeperView: View {
     private var modelSummary: String {
         guard let model = model?.settings else { return "Which model answers" }
         if model.source == .onDevice { return self.model?.builtInProblem == nil ? "Apple Intelligence" : "Apple's model isn't available" }
-        return model.model.isEmpty ? "Your server isn't set up yet" : "\(model.model), on \(model.serverKind == .custom ? "your server" : model.serverKind.title)"
+        return model.model.isEmpty ? "Your server isn't set up yet" : "\(model.model), \(model.serverKind == .custom ? "on your server" : "from \(model.serverKind.title)")"
     }
 
     private func link(_ title: String, detail: String, icon: String, @ViewBuilder destination: @escaping () -> some View) -> some View {

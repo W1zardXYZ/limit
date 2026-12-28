@@ -75,7 +75,7 @@ extension [ChatMessage] {
 }
 
 enum GatekeeperError: LocalizedError, Equatable {
-    case onDeviceUnavailable(String), noServer, noModel, badAddress, unreadableAnswer, server(Int, String), unreachable(String)
+    case onDeviceUnavailable(String), noServer, noModel, badAddress, unreadableAnswer, server(Int, String), refused(String), unreachable(String)
 
     var errorDescription: String? {
         switch self {
@@ -85,6 +85,7 @@ enum GatekeeperError: LocalizedError, Equatable {
         case .badAddress: "That server address isn't valid."
         case .unreadableAnswer: "The model's answer couldn't be read. Try again, or choose a larger model."
         case .server(let code, let message): "The server answered with error \(code). \(message)"
+        case .refused(let why): why
         case .unreachable(let why): "Couldn't reach your server. \(why)"
         }
     }

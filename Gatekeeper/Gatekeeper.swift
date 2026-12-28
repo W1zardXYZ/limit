@@ -34,5 +34,5 @@ struct Gatekeeper: Sendable {
         }
     }
 
-    private func server() throws -> ServerModel { try ServerModel(address: settings.address, apiKey: apiKey) }
+    private func server() throws -> ServerModel { try ServerModel(address: settings.resolvedAddress, apiKey: apiKey) }
 }

@@ -16,7 +16,7 @@ struct ModelEdit: Codable, Sendable {
     /// A saved key only ever goes to the server it was entered for.
     func resolvedKey(saved: String?, for old: ModelSettings) -> String? {
         if let key { return key.isEmpty ? nil : key }
-        return settings.source == .onDevice || settings.address.isEmpty || (try? ServerModel.baseURL(from: settings.address)) == (try? ServerModel.baseURL(from: old.address)) ? saved : nil
+        return settings.source == .onDevice || settings.resolvedAddress.isEmpty || (try? ServerModel.baseURL(from: settings.resolvedAddress)) == (try? ServerModel.baseURL(from: old.resolvedAddress)) ? saved : nil
     }
 }
 

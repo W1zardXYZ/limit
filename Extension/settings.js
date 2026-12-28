@@ -3,6 +3,7 @@ import { makeScene } from "./scene.js";
 import { addDays, drawInsights, duration, isKept, limitProgress, setUpInsights, startOfDay, streak, usage } from "./insights.js";
 import { drawSession, setUpSession, tickSession } from "./session.js";
 import { drawGatekeeper, setUpGatekeeper } from "./gatekeeper.js";
+import { allApps, drawPlaces, placeFrom, setUpPlaces } from "./places.js";
 
 const find = (selector) => document.querySelector(selector);
 const field = (name) => find(`[name="${name}"]`);
@@ -31,7 +32,7 @@ async function load() {
     if (!catalog.length) catalog = await send("catalog");
     ({ state, locked, revision } = await send("state"));
     status = (await ask("status")).status;
-    find("#old").hidden = status.ideas !== undefined;
+    find("#old").hidden = status.ideas !== undefined && catalog[0]?.sites !== undefined;
     draw();
     if (!isPopup) drawLog(await send("log?last=100"));
   });
@@ -73,6 +74,7 @@ function draw() {
   drawInsights(state);
   drawGatekeeper(state);
   drawSession(state);
+  drawPlaces(state, status, catalog);
   for (const name of switches) field(name).checked = Boolean(state.video[name]);
   shortest.value = state.video.shortestSeconds == null ? null : state.video.shortestSeconds / 60;
   longest.value = state.video.longestMinutes ?? null;
@@ -135,15 +137,19 @@ function describe({ kind, days }) {
 
 // MARK: Rule editor
 
+/// Sites and apps typed into the open rule. Kept once the rule is.
+let fresh = [];
+
 function edit(rule) {
   editing = rule;
+  fresh = [];
   const form = find("#rule"), chosen = new Set(rule?.apps.map((app) => app.id)), kind = rule ? Object.keys(rule.kind)[0] : "pause";
   form.reset();
   form.elements.kind.value = kind;
   form.elements.title.value = rule?.name ?? "";
   if (rule?.kind.limit) { form.elements.minutes.value = rule.kind.limit.minutes; form.elements.shared.checked = rule.kind.limit.shared; }
   if (rule?.kind.schedule) { form.elements.start.value = time(rule.kind.schedule.start); form.elements.end.value = time(rule.kind.schedule.end); }
-  const known = [...catalog, ...(rule?.apps ?? []).filter((app) => !catalog.some((entry) => entry.id === app.id))];
+  const all = allApps(catalog, state), known = [...all, ...(rule?.apps ?? []).filter((app) => !all.some((entry) => entry.id === app.id))];
   find("#apps").replaceChildren(...known.map((app) => chip("app", app.id, app.name, chosen.has(app.id))));
   find("#days").replaceChildren(...dayNames.map(([day, name]) => chip("day", day, name, rule ? rule.days.includes(day) : true)));
   find("#delete").hidden = !rule;
@@ -167,6 +173,17 @@ function closeEditor() {
   find("#add").hidden = false;
 }
 
+/// Something Limit doesn't know yet.
+const other = field("other"), addOther = () => attempt(async () => {
+  const place = placeFrom(other.value, catalog, [...state.additions ?? [], ...fresh]);
+  if (!place) return;
+  fresh.push(place);
+  find("#apps").append(chip("app", place.id, place.name, true));
+  other.value = "";
+});
+find("#other button").onclick = addOther;
+other.onkeydown = (event) => { if (event.key === "Enter") { event.preventDefault(); addOther(); } };
+
 find("#add").onclick = () => edit();
 find("#cancel").onclick = closeEditor;
 find("#delete").onclick = () => { closeEditor(); save({ rules: { removed: [editing.id] } }); };
@@ -175,8 +192,10 @@ find("#rule").onsubmit = (event) => {
   event.preventDefault();
   const { elements } = event.target, checked = (name) => [...event.target.querySelectorAll(`[name="${name}"]:checked`)].map((input) => input.value);
   const minutes = (value) => { const [hour, minute] = value.split(":").map(Number); return hour * 60 + minute; };
-  const apps = checked("app").map((id) => editing?.apps.find((app) => app.id === id) ?? catalog.find((app) => app.id === id)), days = checked("day").map(Number);
+  const apps = checked("app").map((id) => editing?.apps.find((app) => app.id === id) ?? allApps(catalog, { additions: [...state.additions ?? [], ...fresh] }).find((app) => app.id === id)), days = checked("day").map(Number);
   attempt(async () => {
+    // Typed, but "Add" not pressed.
+    if (other.value.trim()) throw new Error(`Add “${other.value.trim()}” first, or clear the field.`);
     if (!apps.length) throw new Error("Choose at least one site.");
     if (!days.length) throw new Error("Choose at least one day.");
     const kind = {
@@ -186,7 +205,8 @@ find("#rule").onsubmit = (event) => {
     }[elements.kind.value]();
     if (kind.schedule && (kind.schedule.end - kind.schedule.start + 1440) % 1440 < 15) throw new Error("Closed hours need at least 15 minutes.");
     closeEditor();
-    await save({ rules: { saved: [{ id: editing?.id ?? crypto.randomUUID(), name: elements.title.value.trim(), kind, apps, days }] } });
+    const places = fresh.filter((place) => apps.some((app) => app.id === place.id));
+    await save({ ...(places.length && { additions: { saved: places } }), rules: { saved: [{ id: editing?.id ?? crypto.randomUUID(), name: elements.title.value.trim(), kind, apps, days }] } });
   });
 };
 
@@ -248,6 +268,7 @@ for (const choice of document.querySelectorAll("#emergency [data-minutes]")) cho
 setUpInsights();
 setUpSession(save);
 setUpGatekeeper(save, attempt);
+setUpPlaces(save, attempt);
 
 let invitation;
 find("#invite").onclick = () => attempt(async () => {

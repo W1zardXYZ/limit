@@ -39,6 +39,7 @@ struct Change: Codable, Equatable, Sendable {
     var video: VideoSettings?
     var ideas: [String]?
     var extraTimeNeedsGatekeeper: Bool?
+    var additions: Edit<Addition>?
     /// The earliest of all devices, so streaks and comparisons are the same everywhere.
     var firstUse: Date?
 
@@ -58,19 +59,27 @@ struct Change: Codable, Equatable, Sendable {
         if old.video != new.video { video = new.video }
         if old.ideas != new.ideas { ideas = new.ideas ?? [] }
         if old.extraTimeNeedsGatekeeper != new.extraTimeNeedsGatekeeper { extraTimeNeedsGatekeeper = new.extraTimeNeedsGatekeeper ?? false }
+        additions = .init(from: old.additions ?? [], to: new.additions ?? [])
         if new.firstUse < old.firstUse { firstUse = new.firstUse }
         if self == Change() { return nil }
     }
 
     private init() {}
 
-    /// Leaves rules alone that are closing something right now.
+    /// Leaves rules alone that are closing something right now. What they close can get more addresses, but not lose any.
     func respectingLocks(of state: AppState, at now: Date) -> Change {
         let locked = Set(state.rules.filter { state.isLocked($0, at: now) }.map(\.id))
         guard !locked.isEmpty else { return self }
         var copy = self
         copy.rules?.saved?.removeAll { locked.contains($0.id) }
         copy.rules?.removed?.removeAll { locked.contains($0) }
+        let closed = Set(state.rules.filter { locked.contains($0.id) }.flatMap(\.apps).map(\.id))
+        copy.additions?.removed?.removeAll { closed.contains($0) }
+        let saved = copy.additions?.saved?.map { new in
+            guard closed.contains(new.id), let old = state.additions?.first(where: { $0.id == new.id }) else { return new }
+            return Addition(id: new.id, name: new.name, sites: old.sites + new.sites, macApps: old.macApps + new.macApps)
+        }
+        copy.additions?.saved = saved
         return copy
     }
 
@@ -106,6 +115,12 @@ extension AppState {
             ideas = Array(edited.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)) }.filter { !$0.isEmpty }.prefix(12))
         }
         if let edited = change.extraTimeNeedsGatekeeper { extraTimeNeedsGatekeeper = edited }
+        if let edit = change.additions {
+            var all = additions ?? []
+            edit.apply(to: &all)
+            // Nothing added to something known is as good as no entry.
+            additions = Array(all.map(\.cleaned).filter { !$0.name.isEmpty && (AppCatalog.app($0.id) == nil || !$0.sites.isEmpty || !$0.macApps.isEmpty) }.prefix(100))
+        }
     }
 }
 

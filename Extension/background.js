@@ -46,8 +46,13 @@ async function adopt(status) {
 }
 
 async function enforce(status) {
-  const old = await chrome.declarativeNetRequest.getDynamicRules();
-  await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: old.map((rule) => rule.id), addRules: networkRules(status) });
+  const old = await chrome.declarativeNetRequest.getDynamicRules(), addRules = [];
+  // One address the browser can't take would otherwise keep all of them out. Those left out are still caught in `check`.
+  for (const rule of networkRules(status).slice(0, 900)) {
+    const { regexFilter: regex } = rule.condition;
+    if (!chrome.declarativeNetRequest.isRegexSupported || (await chrome.declarativeNetRequest.isRegexSupported({ regex, requireCapturing: true })).isSupported) addRules.push(rule);
+  }
+  await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: old.map((rule) => rule.id), addRules });
   const next = Math.min(...status.services.map((service) => service.until ?? Infinity).filter((time) => time > Date.now()));
   if (next < Infinity) chrome.alarms.create("closing", { when: next + 200 });
   if (next < Infinity && next - Date.now() > lastMinute) chrome.alarms.create("soon", { when: next - lastMinute + 100 });
@@ -144,9 +149,17 @@ chrome.webNavigation.onCommitted.addListener(async ({ frameId, tabId, url }) => 
   if (serviceFor(url, status.services)) await countUsage();
 });
 
+// Some sites change their address without loading a page, and only part of a site may be guarded.
+chrome.webNavigation.onHistoryStateUpdated.addListener(async ({ frameId, tabId, url }) => {
+  if (frameId !== 0) return;
+  const { status } = await stored("status");
+  if (status && serviceFor(url, status.services)) await check({ id: tabId, url }, status);
+});
+
 const answers = {
   status: async () => {
-    await refresh();
+    // A slow server doesn't leave the pause screen empty. When its answer changes something, the screen hears of it.
+    await Promise.race([refresh(), new Promise((resolve) => setTimeout(resolve, 1500))]);
     return stored("status", "offline");
   },
   // The pause screen's and settings page's way to the server. The key never leaves this script and storage.

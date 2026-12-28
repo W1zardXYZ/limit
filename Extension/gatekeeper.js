@@ -4,7 +4,7 @@ const find = (selector) => document.querySelector(selector);
 const personalities = ["gentle", "blunt", "playful", "witty", "encouraging", "reflective", "sceptical", "concise"];
 const levels = ["Lenient", "Open to reason", "Balanced", "Firm", "Very firm"], longest = [60, 45, 30, 15, 10];
 const examples = { ollama: "http://my-mac.local:11434", lmStudio: "http://my-mac.local:1234", custom: "https://ai.example.com/v1" };
-let state, saveChange, attempt, model;
+let state, saveChange, attempt, model, offered = [];
 
 /// The profile is one thing to the server, so every change is made to the newest one.
 const change = (edit) => attempt(async () => {
@@ -65,28 +65,43 @@ async function loadModel() {
 
 function drawModel() {
   const { elements } = modelForm(), { settings } = model;
-  elements.source.value = settings.source;
-  elements.kind.value = settings.serverKind;
+  elements.place.value = settings.source === "onDevice" ? "onDevice" : settings.serverKind;
   elements.address.value = settings.address;
   elements.model.value = settings.model;
   elements.key.value = "";
+  offered = [];
   showModel();
 }
 
 function showModel() {
-  const { elements } = modelForm(), isBuiltIn = elements.source.value === "onDevice";
+  const { elements } = modelForm(), place = elements.place.value, isBuiltIn = place === "onDevice", isOpenRouter = place === "openRouter", typed = elements.model.value.trim();
   find("#model-server").hidden = isBuiltIn;
   find("#find-models").hidden = isBuiltIn;
-  find("#model-note").textContent = isBuiltIn ? model.builtInProblem ?? "Uses Apple Intelligence on the computer with your Limit server. Your messages stay there." : "Your messages, instructions and memory go to this server and nowhere else.";
-  elements.address.placeholder = examples[elements.kind.value];
-  elements.key.placeholder = model.hasKey ? "Saved. Type to replace it." : "If it needs one";
+  find("#model-address").hidden = isOpenRouter;
+  find("#model-cost").hidden = !isOpenRouter;
+  find("#model-note").textContent = isBuiltIn ? model.builtInProblem ?? "Runs on the computer with your Limit server. Your messages stay there."
+    : isOpenRouter ? "Your messages, instructions and memory go from your Limit server to OpenRouter and the company that runs the model. Free models may keep them."
+    : "Your messages, instructions and memory go to this server and nowhere else.";
+  elements.address.placeholder = examples[place] ?? "";
+  elements.key.placeholder = model.hasKey ? "Saved. Type to replace it." : isOpenRouter ? "" : "If it needs one";
   find("#forget-key").hidden = isBuiltIn || !model.hasKey;
+  // What was found can be picked. Anything else can still be typed.
+  find("#model-pick").hidden = !offered.length;
+  elements.pick.replaceChildren(...offered.map((name) => make("option", { value: name }, name)), make("option", { value: "" }, "Another one"));
+  elements.pick.value = offered.includes(typed) ? typed : "";
+  find("#model-typed").hidden = elements.pick.value !== "";
 }
 
 function setUpModel() {
   const { elements } = modelForm(), result = find("#model-result");
-  // A key is only sent along when one was typed. Otherwise the server keeps the one it has.
-  const edit = () => ({ settings: { source: elements.source.value, serverKind: elements.kind.value, address: elements.address.value.trim(), model: elements.model.value.trim() }, ...(elements.key.value.trim() && { key: elements.key.value.trim() }) });
+  const edit = () => {
+    const place = elements.place.value, key = elements.key.value.trim();
+    return {
+      settings: { source: place === "onDevice" ? "onDevice" : "server", serverKind: place === "onDevice" ? model.settings.serverKind : place, address: elements.address.value.trim(), model: elements.model.value.trim() },
+      // Only sent along when one was typed. Otherwise the server keeps the one it has.
+      ...(key && { key }),
+    };
+  };
   const store = async (what = edit()) => {
     model = await send("model", what);
     // Something may have been typed in the meantime.
@@ -100,17 +115,35 @@ function setUpModel() {
     try { result.textContent = await work(); } catch (error) { [result.className, result.textContent] = ["error", error.message]; }
     buttons.forEach((button) => { button.disabled = false; });
   };
-  modelForm().onsubmit = (event) => event.preventDefault();
-  // Leaves the buttons alone: the click that ended the typing may be on one of them.
-  modelForm().onchange = () => store().then(() => { result.textContent = ""; }, (error) => { [result.className, result.textContent] = ["error", error.message]; });
-  find("#forget-key").onclick = () => run(async () => { await store({ ...edit(), key: "" }); return "The key is gone."; });
-  find("#find-models").onclick = () => run(async () => {
-    const { models } = await send("model/find", edit());
-    find("#models").replaceChildren(...models.map((value) => make("option", { value })));
+  const look = () => run(async () => {
+    const place = elements.place.value, { models } = await send("model/find", edit());
+    if (elements.place.value !== place) return "";
+    offered = models;
     if (models.length === 1) elements.model.value = models[0];
     await store();
-    return models.length ? `Found ${models.length === 1 ? models[0] : `${models.length} models. Choose one below.`}` : "Connected, but there are no models yet.";
+    return models.length ? `Found ${models.length === 1 ? models[0] : `${models.length} models.`}` : "Connected, but there are no models yet.";
   });
+  modelForm().onsubmit = (event) => event.preventDefault();
+  // Leaves the buttons alone: the click that ended the typing may be on one of them.
+  modelForm().onchange = async ({ target }) => {
+    const { place, pick } = elements, isNewPlace = target.name === "place";
+    if (isNewPlace) {
+      offered = [];
+      if (place.value !== "onDevice" && place.value !== model.settings.serverKind) elements.model.value = "";
+    }
+    if (target === pick) {
+      elements.model.value = pick.value;
+      if (!pick.value) { find("#model-typed").hidden = false; elements.model.focus(); return; }
+    }
+    try {
+      await store();
+      result.textContent = "";
+      // Its list is public, so there is something to choose from at once.
+      if (isNewPlace && place.value === "openRouter") await look();
+    } catch (error) { [result.className, result.textContent] = ["error", error.message]; }
+  };
+  find("#forget-key").onclick = () => run(async () => { await store({ ...edit(), key: "" }); return "The key is gone."; });
+  find("#find-models").onclick = look;
   find("#test-model").onclick = () => run(async () => {
     await store();
     const { reply, decision, minutes } = await send("model/test", {});

@@ -24,7 +24,7 @@ final class Covers {
     init(limit: Limit) { self.limit = limit }
 
     func covers(_ target: Target) -> Bool { wanted[target] != nil }
-    func isCovering(_ process: pid_t) -> Bool { wanted.keys.contains { $0.process == process } }
+    func covered(in process: pid_t) -> Target? { wanted.keys.first { $0.process == process } }
 
     func show(_ targets: [Target: Client.Status.Service]) {
         wanted = targets
@@ -81,7 +81,14 @@ final class Covers {
         }
     }
 
-    static func frontWindow(of process: pid_t) -> CGWindowID? { windows().first { $0.process == process }?.id }
+    /// The browser's window in front. An extension's pop-up is a window of its own in some browsers: small, and over a bigger one.
+    static func frontWindow(of process: pid_t) -> CGWindowID? {
+        let windows = windows().filter { $0.process == process }
+        return windows.enumerated().first { index, window in
+            let isSmall = window.frame.width <= 840 && window.frame.height <= 680
+            return !isSmall || !windows[(index + 1)...].contains { $0.frame.width > window.frame.width && $0.frame.intersects(window.frame) }
+        }?.element.id
+    }
 }
 
 /// The cover of one window.
@@ -128,7 +135,7 @@ private final class Cover {
         panel.backgroundColor = .clear
         panel.animationBehavior = .none
         panel.acceptsMouseMovedEvents = true
-        let view = CoverView(service: service, browser: target.browser, place: place, leave: { Task { await Self.leave(target); done() } }, done: done) { [weak self] action in
+        let view = CoverView(service: service, browser: target.browser, place: place, leave: { Task { await Self.leave(target, limit.store); done() } }, done: done) { [weak self] action in
             if let self { action.perform(on: target.process, frame: self.window) }
         }
         let host = NSHostingView(rootView: view.environment(limit).preferredColorScheme(.dark))
@@ -186,9 +193,9 @@ private final class Cover {
         }
     }
 
-    private static func leave(_ target: Covers.Target) async {
+    private static func leave(_ target: Covers.Target, _ store: AppStore) async {
         // Only the tab with the guarded page, not whatever came to the front since.
-        if let browser = target.browser, let page = await browser.frontPage(of: target.process), AppCatalog.id(for: page.url) == target.service,
+        if let browser = target.browser, let page = await browser.frontPage(of: target.process), store.state.service(for: page.url) == target.service,
            await browser.closeFrontTab(of: target.process) { return }
         NSRunningApplication(processIdentifier: target.process)?.hide()
     }

@@ -113,6 +113,13 @@ extension Change {
             if (video.onlySubscriptions ?? false) != (old.video.onlySubscriptions ?? false) { lines.append("Only subscriptions: \(video.onlySubscriptions == true ? "on" : "off")") }
             if video.hidesWhatDoesNotFit != old.video.hidesWhatDoesNotFit { lines.append("Hiding videos that don't fit: \(video.hidesWhatDoesNotFit ? "on" : "off")") }
         }
+        for new in additions?.saved ?? [] {
+            let name = AppCatalog.app(new.id)?.name ?? new.name, before = old.additions?.first { $0.id == new.id }, had = (before?.sites ?? []) + (before?.macApps ?? []), has = new.sites + new.macApps
+            let more = has.filter { !had.contains($0) }, less = had.filter { !has.contains($0) }
+            if !more.isEmpty { lines.append("\(name) now covers \(more.joined(separator: ", "))") }
+            if !less.isEmpty { lines.append("\(name) no longer covers \(less.joined(separator: ", "))") }
+        }
+        for id in additions?.removed ?? [] { if let gone = old.additions?.first(where: { $0.id == id }) { lines.append("\(AppCatalog.app(id)?.name ?? gone.name) no longer covers \((gone.sites + gone.macApps).joined(separator: ", "))") } }
         if let pauseSeconds { lines.append("Pause: \(pauseSeconds) s") }
         if let extraTimeNeedsGatekeeper { lines.append("More time needs the Gatekeeper: \(extraTimeNeedsGatekeeper ? "on" : "off")") }
         return lines.map { LogEntry(date: now, device: device, text: $0) }

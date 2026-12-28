@@ -28,6 +28,6 @@ actor ModelStore {
     }
 
     func models(_ edit: ModelEdit) async throws -> [String] {
-        try await ServerModel(address: edit.settings.address, apiKey: edit.resolvedKey(saved: saved.key, for: saved.settings)).models()
+        try await ServerModel(address: edit.settings.resolvedAddress, apiKey: edit.resolvedKey(saved: saved.key, for: saved.settings)).models()
     }
 }

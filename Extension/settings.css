@@ -101,3 +101,21 @@ textarea { width: 100%; resize: vertical; }
 .popup section { margin-bottom: 26px; }
 .popup .wide, .popup .area:not(#today), .popup nav { display: none; }
 .popup #open { display: block; margin: 0 auto; }
+
+/* Addresses and apps */
+#places details { border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+#places details[open] { padding-bottom: 22px; }
+#places summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 60px; cursor: pointer; list-style: none; }
+#places summary::-webkit-details-marker { display: none; }
+#places summary small { color: var(--muted); font-size: 15px; }
+#places summary small::after { content: "+"; display: inline-block; width: 28px; text-align: right; font-size: 20px; font-weight: 700; }
+#places details[open] summary small::after { content: "–"; }
+#places h3 { font-size: 15px; color: var(--muted); margin: 14px 0 8px; }
+#places .chips { margin-bottom: 10px; }
+#places .chips > * { min-height: 40px; padding: 7px 16px; font-size: 15px; overflow-wrap: anywhere; }
+#places .chips button::after { content: "×"; margin-left: 10px; opacity: 0.6; }
+#places .muted { margin-top: 12px; }
+#places button.plain { padding-left: 0; margin-top: 10px; }
+#other { margin-top: 12px; }
+#model-pick select, #model-typed input { width: min(440px, 70%) !important; }
+#model-cost a { color: var(--sun); }

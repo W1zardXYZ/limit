@@ -48,7 +48,7 @@ Everything is in the data folder. `state.json` holds rules and history, `log.jso
 
 ## AI model
 
-Choose under Gatekeeper, AI model. The iPhone has its own choice. The Mac app and the browsers share the one of the server, and a choice made there wins over the variables above: Apple's on-device model, or your own server (Ollama, LM Studio, or anything with an OpenAI-style `/v1/chat/completions`). The iPhone keeps its key in the Keychain, the server in a file only its own user can read. No device can read a saved key back, and it is dropped when the address changes. Nothing switches between them by itself. Strictness caps the length of a Pass in code, whatever the model answers.
+Choose under Gatekeeper, AI model. A connected iPhone, the Mac app and the browsers share the one of the server, and a choice made there wins over the variables above: Apple's on-device model, OpenRouter with your own API key, or your own server (Ollama, LM Studio, or anything with an OpenAI-style `/v1/chat/completions`). The iPhone can also answer by itself with a model of its own. It keeps that key in the Keychain, the server in a file only its own user can read. No device can read a saved key back, and it is dropped when the address changes. Nothing switches between them by itself. Strictness caps the length of a Pass in code, whatever the model answers.
 
 ## Rules on several devices
 

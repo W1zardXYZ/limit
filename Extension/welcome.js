@@ -131,7 +131,7 @@ async function finish({ target }) {
   target.disabled = true;
   try {
     const { state } = await send("state");
-    const apps = catalog.filter((app) => chosen.sites.has(app.id));
+    const apps = catalog.filter((app) => chosen.sites.has(app.id)).map(({ id, name, urlScheme }) => ({ id, name, urlScheme }));
     await send("sync", { changes: [{
       rules: { saved: [{ id: crypto.randomUUID(), name: "", kind: { pause: {} }, apps, days: [1, 2, 3, 4, 5, 6, 7] }] },
       pauseSeconds: chosen.pauseSeconds, ideas: [...chosen.ideas], video: { ...state.video, ...chosen.video },

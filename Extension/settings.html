@@ -66,11 +66,19 @@
           <label>From <input name="start" type="time" value="09:00" required></label>
           <label>To <input name="end" type="time" value="17:00" required></label>
         </div>
-        <fieldset><legend>Sites and apps</legend><div class="chips" id="apps"></div></fieldset>
+        <fieldset><legend>Sites and apps</legend><div class="chips" id="apps"></div>
+          <div class="inline" id="other"><input name="other" maxlength="200" placeholder="Something else: example.com" aria-label="Another address, or the name of a Mac app" autocomplete="off" spellcheck="false"><button type="button">Add</button></div>
+        </fieldset>
         <label class="stack">Name <input name="title" maxlength="40" placeholder="Optional" autocomplete="off"></label>
         <fieldset><legend>Days</legend><div class="chips" id="days"></div></fieldset>
         <div class="actions"><button class="primary">Save</button><button type="button" id="cancel">Cancel</button><button type="button" id="delete" class="plain">Delete rule</button></div>
       </form>
+    </section>
+
+    <section>
+      <h2>Addresses and apps</h2>
+      <p class="muted">What counts as each of them. Add an address if one slips through.</p>
+      <div id="places"></div>
     </section>
 
     <section>
@@ -133,19 +141,22 @@
       </section>
       <form id="model">
         <h2>AI model</h2>
-        <p class="muted">Answers in your browsers and on the Mac. An iPhone uses its own.</p>
+        <p class="muted">Your Limit server asks it, for all your devices.</p>
         <div class="chips">
-          <label><input type="radio" name="source" value="onDevice"><span>Built in</span></label>
-          <label><input type="radio" name="source" value="server"><span>Your AI server</span></label>
+          <label><input type="radio" name="place" value="onDevice"><span>Apple Intelligence</span></label>
+          <label><input type="radio" name="place" value="openRouter"><span>OpenRouter</span></label>
+          <label><input type="radio" name="place" value="ollama"><span>Ollama</span></label>
+          <label><input type="radio" name="place" value="lmStudio"><span>LM Studio</span></label>
+          <label><input type="radio" name="place" value="custom"><span>Other</span></label>
         </div>
         <p class="muted" id="model-note"></p>
         <div id="model-server">
-          <label class="row">Type <select name="kind"><option value="ollama">Ollama</option><option value="lmStudio">LM Studio</option><option value="custom">Other</option></select></label>
-          <label class="row">Address <input name="address" inputmode="url" autocomplete="off" spellcheck="false"></label>
+          <label class="row" id="model-address">Address <input name="address" inputmode="url" autocomplete="off" spellcheck="false"></label>
           <label class="row">API key <input name="key" type="password" autocomplete="off"></label>
-          <label class="row">Model <input name="model" list="models" autocomplete="off" spellcheck="false"></label>
-          <datalist id="models"></datalist>
+          <label class="row" id="model-pick" hidden>Model <select name="pick"></select></label>
+          <label class="row" id="model-typed"><span>Model name</span> <input name="model" autocomplete="off" spellcheck="false"></label>
         </div>
+        <p class="muted" id="model-cost">Models ending in “:free” cost nothing. All others use up credit on your OpenRouter account. <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noreferrer">Get a key</a></p>
         <div class="actions"><button type="button" id="test-model">Test check-in</button><button type="button" id="find-models">Find models</button><button type="button" class="plain" id="forget-key">Remove the API key</button></div>
         <p id="model-result" role="status"></p>
       </form>

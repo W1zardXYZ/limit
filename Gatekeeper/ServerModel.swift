@@ -27,11 +27,28 @@ struct ServerModel: Sendable {
         return url.path().isEmpty ? url.appending(path: "v1") : url
     }
 
+    private var isOpenRouter: Bool { base.host()?.lowercased() == "openrouter.ai" }
+    /// Offered first.
+    static let picks = ["nvidia/nemotron-3.5-lightning:free", "deepseek/deepseek-v4.1-flash-1214"]
+
     func models() async throws -> [String] {
-        struct List: Decodable { struct Item: Decodable { var id: String }; var data: [Item] }
+        struct List: Decodable {
+            struct Item: Decodable {
+                struct Kind: Decodable { var output_modalities: [String]? }
+                var id: String
+                var architecture: Kind?
+                var supported_parameters: [String]?
+                /// Some models only make music, or only call tools.
+                var talks: Bool { architecture?.output_modalities == ["text"] && supported_parameters?.contains("temperature") == true }
+            }
+            var data: [Item]
+        }
         let data = try await send(request("models", timeout: 10))
         guard let list = try? JSONDecoder().decode(List.self, from: data) else { throw GatekeeperError.unreadableAnswer }
-        return list.data.map(\.id).sorted()
+        guard isOpenRouter else { return list.data.map(\.id).sorted() }
+        // It has hundreds. The free ones are enough to choose from, any other can be typed.
+        let picks = Self.picks.filter { pick in list.data.contains { $0.id == pick } }
+        return picks + list.data.filter { $0.id.hasSuffix(":free") && !$0.id.hasPrefix("~") && $0.talks && !picks.contains($0.id) }.map(\.id).sorted()
     }
 
     func verdict(model: String, instructions: String, messages: [ChatMessage]) async throws -> Verdict {
@@ -68,6 +85,8 @@ struct ServerModel: Sendable {
             var choices: [Choice]
         }
         let data = try await send(request)
+        // OpenRouter reports some of a model's troubles with a 200.
+        if let failure = Failure(data) { throw problem(failure.code ?? 502, failure.message) }
         guard let text = (try? JSONDecoder().decode(Completion.self, from: data))?.choices.first?.message.content, !text.isEmpty else {
             throw GatekeeperError.unreadableAnswer
         }
@@ -87,8 +106,28 @@ struct ServerModel: Sendable {
         }
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
-            throw GatekeeperError.server(code, String(decoding: data.prefix(160), as: UTF8.self))
+            throw problem(code, Failure(data)?.message ?? String(decoding: data.prefix(160), as: UTF8.self))
         }
         return data
+    }
+
+    private struct Failure {
+        var code: Int?
+        var message: String
+
+        init?(_ data: Data) {
+            struct Body: Decodable { struct Detail: Decodable { var message: String; var code: Int? }; var error: Detail }
+            guard let error = (try? JSONDecoder().decode(Body.self, from: data))?.error else { return nil }
+            (code, message) = (error.code, String(error.message.prefix(160)))
+        }
+    }
+
+    private func problem(_ code: Int, _ message: String) -> GatekeeperError {
+        switch code {
+        case 401 where isOpenRouter: .refused(apiKey == nil ? "OpenRouter needs an API key." : "OpenRouter doesn't accept this API key.")
+        case 402 where isOpenRouter: .refused("This model costs money, and there isn't enough credit on your OpenRouter account. Models ending in “:free” cost nothing.")
+        case 429 where isOpenRouter: .refused("OpenRouter allows no more messages to this model right now. Try again later, or choose another one.")
+        default: .server(code, message)
+        }
     }
 }
