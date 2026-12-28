@@ -78,3 +78,25 @@ private final class StubServer: URLProtocol {
         client?.urlProtocolDidFinishLoading(self)
     }
 }
+
+struct ModelEditTests {
+    private func settings(_ address: String, _ source: ModelSettings.Source = .server) -> ModelSettings { ModelSettings(source: source, address: address, model: "m") }
+
+    @Test func aSavedKeyStaysWithItsServer() {
+        let old = settings("my-mac.local:11434")
+        #expect(ModelEdit(settings: settings("http://my-mac.local:11434/")).resolvedKey(saved: "k", for: old) == "k")
+        #expect(ModelEdit(settings: settings("", .onDevice)).resolvedKey(saved: "k", for: old) == "k")
+        #expect(ModelEdit(settings: settings("http://elsewhere.local")).resolvedKey(saved: "k", for: old) == nil)
+        #expect(ModelEdit(settings: settings("http://elsewhere.local"), key: "new").resolvedKey(saved: "k", for: old) == "new")
+        #expect(ModelEdit(settings: old, key: "").resolvedKey(saved: "k", for: old) == nil)
+    }
+
+    @Test func theEarliestStartCountsEverywhere() throws {
+        var old = AppState(), new = old
+        new.firstUse -= 86400
+        let change = try #require(Change(from: old, to: new))
+        old.apply(change)
+        #expect(old.firstUse == new.firstUse)
+        #expect(Change(from: new, to: AppState(firstUse: new.firstUse + 5))?.firstUse == nil)
+    }
+}

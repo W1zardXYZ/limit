@@ -1,12 +1,15 @@
 import { ask, chip, clock, make, send } from "./shared.js";
 import { makeScene } from "./scene.js";
+import { addDays, drawInsights, duration, isKept, limitProgress, setUpInsights, startOfDay, streak, usage } from "./insights.js";
+import { drawSession, setUpSession, tickSession } from "./session.js";
+import { drawGatekeeper, setUpGatekeeper } from "./gatekeeper.js";
 
 const find = (selector) => document.querySelector(selector);
 const field = (name) => find(`[name="${name}"]`);
 const isPopup = chrome.extension.getViews({ type: "popup" }).includes(window);
 document.body.classList.toggle("popup", isPopup);
-const scene = makeScene("dawn", find(".banner"));
-let state, locked = [], catalog = [], status, editing, connection;
+const scene = makeScene("dawn", find(".banner"), "banner");
+let state, revision, locked = [], catalog = [], status, editing, connection;
 
 /// Runs an action and says so when it fails.
 async function attempt(work) {
@@ -23,13 +26,29 @@ async function load() {
   ({ connection } = await chrome.storage.local.get("connection"));
   if (!connection) return welcome();
   find("main").hidden = false;
+  find("nav").hidden = isPopup;
   await attempt(async () => {
     if (!catalog.length) catalog = await send("catalog");
-    ({ state, locked } = await send("state"));
+    ({ state, locked, revision } = await send("state"));
     status = (await ask("status")).status;
+    find("#old").hidden = status.ideas !== undefined;
     draw();
     if (!isPopup) drawLog(await send("log?last=100"));
   });
+}
+
+/// Other devices change things too.
+async function followOthers() {
+  if (document.hidden || !state) return;
+  const latest = await send("state").catch(() => null);
+  if (latest && latest.revision !== revision) await load();
+}
+
+/// One area at a time, named in the address. In the small window everything it shows fits below each other.
+function showArea() {
+  const name = document.getElementById(location.hash.slice(1))?.classList.contains("area") ? location.hash.slice(1) : "today";
+  for (const area of document.querySelectorAll(".area")) area.hidden = !isPopup && area.id !== name;
+  for (const link of document.querySelectorAll("nav a")) { if (link.hash === `#${name}`) link.ariaCurrent = "page"; else link.ariaCurrent = null; }
 }
 
 /// The first steps, or only the one about the server.
@@ -41,7 +60,7 @@ function welcome(step = "") {
 
 async function save(change) {
   await attempt(async () => {
-    await send("sync", { changes: [change] });
+    if (change) await send("sync", { changes: [change] });
     await load();
   });
 }
@@ -50,6 +69,10 @@ async function save(change) {
 
 function draw() {
   drawServices();
+  drawToday();
+  drawInsights(state);
+  drawGatekeeper(state);
+  drawSession(state);
   for (const name of switches) field(name).checked = Boolean(state.video[name]);
   shortest.value = state.video.shortestSeconds == null ? null : state.video.shortestSeconds / 60;
   longest.value = state.video.longestMinutes ?? null;
@@ -57,15 +80,25 @@ function draw() {
   find("#ideas").replaceChildren(...(state.ideas ?? []).map((idea) => make("button", { type: "button", className: "idea", ariaLabel: `Remove ${idea}`, onclick: () => save({ ideas: state.ideas.filter((entry) => entry !== idea) }) }, idea)));
   field("pauseSeconds").value = state.pauseSeconds;
   find("#rules").replaceChildren(...state.rules.map((rule) => make("li", {},
-    make("div", {}, rule.apps.map((app) => app.name).join(", "), make("small", {}, describe(rule))),
+    make("div", {}, rule.name || names(rule), make("small", {}, rule.name ? `${names(rule)}, ${describe(rule)}` : describe(rule))),
     locked.includes(rule.id)
       ? make("span", { className: "muted", title: "A rule that is closing something right now can't be changed." }, "Locked while active")
       : make("button", { onclick: () => edit(rule) }, "Edit"))));
   if (!state.rules.length) find("#rules").append(make("li", {}, "No rules yet. Add one to guard your first site."));
-  find("#focus").hidden = Boolean(state.session) || !state.rules.length;
-  find("#session").hidden = !state.session;
-  if (state.session) find("#session").textContent = `${state.session.plan.name} is running. It ends by itself.`;
   chrome.extension.isAllowedIncognitoAccess((allowed) => { find("#incognito").hidden = allowed; });
+}
+
+const names = (rule) => rule.apps.map((app) => app.name).join(", ");
+
+function drawToday() {
+  const now = new Date(), used = limitProgress(state, now), count = streak(state, now);
+  find("#today-total").textContent = duration(usage(state, startOfDay(now), addDays(now, 1), now));
+  find("#today-share").textContent = used == null ? "in guarded sites and apps today" : `${Math.floor(used * 100)}% of today's limits`;
+  find("#streak").textContent = `${count}-day streak`;
+  find("#streak-days").replaceChildren(...Array.from({ length: 7 }, (_, index) => {
+    const day = addDays(now, index - 6), isBefore = day < startOfDay(new Date((state.firstUse + 978307200) * 1000)), kept = !isBefore && isKept(state, day);
+    return make("li", { className: kept ? "kept" : "" }, make("span", { className: "unseen" }, `${day.toLocaleDateString(undefined, { weekday: "long" })}: ${kept ? "kept" : isBefore ? "before Limit" : "not kept"}`), make("span", { ariaHidden: "true" }, day.toLocaleDateString(undefined, { weekday: "narrow" })));
+  }));
 }
 
 /// The banner shows how things stand: night while something is closed, day while something is open, dawn otherwise.
@@ -107,6 +140,7 @@ function edit(rule) {
   const form = find("#rule"), chosen = new Set(rule?.apps.map((app) => app.id)), kind = rule ? Object.keys(rule.kind)[0] : "pause";
   form.reset();
   form.elements.kind.value = kind;
+  form.elements.title.value = rule?.name ?? "";
   if (rule?.kind.limit) { form.elements.minutes.value = rule.kind.limit.minutes; form.elements.shared.checked = rule.kind.limit.shared; }
   if (rule?.kind.schedule) { form.elements.start.value = time(rule.kind.schedule.start); form.elements.end.value = time(rule.kind.schedule.end); }
   const known = [...catalog, ...(rule?.apps ?? []).filter((app) => !catalog.some((entry) => entry.id === app.id))];
@@ -152,7 +186,7 @@ find("#rule").onsubmit = (event) => {
     }[elements.kind.value]();
     if (kind.schedule && (kind.schedule.end - kind.schedule.start + 1440) % 1440 < 15) throw new Error("Closed hours need at least 15 minutes.");
     closeEditor();
-    await save({ rules: { saved: [{ id: editing?.id ?? crypto.randomUUID(), name: editing?.name ?? "", kind, apps, days }] } });
+    await save({ rules: { saved: [{ id: editing?.id ?? crypto.randomUUID(), name: elements.title.value.trim(), kind, apps, days }] } });
   });
 };
 
@@ -203,14 +237,17 @@ find("#idea").onsubmit = (event) => {
 };
 field("pauseSeconds").onchange = ({ target }) => save({ pauseSeconds: Number(target.value) });
 
-find("#focus").onsubmit = (event) => {
-  event.preventDefault();
-  const focusMinutes = Number(event.target.elements.minutes.value);
-  const appIDs = [...new Set(state.rules.flatMap((rule) => rule.apps.map((app) => app.id)))];
-  const plan = { id: crypto.randomUUID(), name: "Focus", focusMinutes, breakMinutes: 0, rounds: 1, appIDs };
-  // Swift counts seconds from 2001.
-  save({ session: { running: { _0: { id: crypto.randomUUID(), plan, start: Date.now() / 1000 - 978307200, pausedTotal: 0, completed: false } } } });
-};
+find("#emergency-open").onclick = () => { find("#emergency").hidden = false; find("#emergency-open").hidden = true; };
+find("#emergency-close").onclick = () => { find("#emergency").hidden = true; find("#emergency-open").hidden = false; };
+for (const choice of document.querySelectorAll("#emergency [data-minutes]")) choice.onclick = () => attempt(async () => {
+  await send("emergency", { minutes: Number(choice.dataset.minutes) });
+  find("#emergency-close").click();
+  await load();
+});
+
+setUpInsights();
+setUpSession(save);
+setUpGatekeeper(save, attempt);
 
 let invitation;
 find("#invite").onclick = () => attempt(async () => {
@@ -230,5 +267,8 @@ find("#invite").onclick = () => attempt(async () => {
 });
 find("#change").onclick = () => welcome("#server");
 find("#open").onclick = () => chrome.runtime.openOptionsPage();
-setInterval(() => { if (status) drawServices(); }, 1000);
+onhashchange = () => { showArea(); scrollTo(0, 0); };
+showArea();
+setInterval(() => { if (status) { drawServices(); tickSession(); } }, 1000);
+setInterval(followOthers, 5000);
 load();

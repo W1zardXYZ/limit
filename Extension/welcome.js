@@ -1,7 +1,8 @@
 import { ask, chip, make, send } from "./shared.js";
 import { makeScene } from "./scene.js";
 
-const main = document.querySelector("main"), scene = makeScene("dawn");
+const main = document.querySelector("main"), scene = makeScene("dawn", document.body, "near");
+main.className = "welcome";
 const suggestions = ["Go for a walk", "Read a few pages", "Stretch", "Make a coffee", "Call someone", "Tidy one thing", "Play an instrument"];
 const chosen = { sites: new Set(), ideas: new Set(), pauseSeconds: 10, video: { hidesShorts: true, hidesWhatDoesNotFit: true, onlySubscriptions: false } };
 let catalog = [], server = "http://127.0.0.1:8430", step = 0;
@@ -14,8 +15,6 @@ function show(title, text, ...panel) {
   const list = steps(), light = step === list.length - 1 ? 1 : 0.25 + (step / list.length) * 0.7;
   scene.time = step < 2 ? "dawn" : "day";
   scene.rise(light);
-  scene.distance = step === 0 || step === list.length - 1 ? null : "near";
-  document.body.classList.add("on-light");
   const heading = make("h1", { tabIndex: -1 }, title), order = (children) => children.filter(Boolean).map((child, index) => { child.style.setProperty("--order", index); return child; });
   heading.style.outline = "none";
   main.replaceChildren(

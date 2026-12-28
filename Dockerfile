@@ -3,7 +3,7 @@ WORKDIR /src
 COPY Package.swift Package.resolved ./
 COPY Server Server
 COPY Shared Shared
-COPY App/Gatekeeper App/Gatekeeper
+COPY Gatekeeper Gatekeeper
 RUN swift build -c release --static-swift-stdlib --product limit-server && cp "$(swift build -c release --show-bin-path)/limit-server" /limit-server
 
 FROM ubuntu:24.04

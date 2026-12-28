@@ -32,7 +32,7 @@ enum Storage {
         return AppState()
     }
 
-    private static var options: Data.WritingOptions {
+    static var options: Data.WritingOptions {
         #if os(iOS)
         [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
         #else

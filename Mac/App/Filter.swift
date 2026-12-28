@@ -1,3 +1,4 @@
+#if FILTER // Needs a paid Apple account, see README.
 import NetworkExtension
 import SystemExtensions
 
@@ -81,3 +82,4 @@ final class Filter: NSObject, OSSystemExtensionRequestDelegate {
         MainActor.assumeIsolated { finish(.failure(error)) }
     }
 }
+#endif

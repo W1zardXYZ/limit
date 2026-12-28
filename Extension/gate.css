@@ -1,12 +1,12 @@
 html, body { height: 100%; }
-/* Over a page the evening falls slowly, so nothing may cover that page before. */
-html.over, html.over body { background: transparent; }
 body { overflow: hidden; }
-main { height: 100dvh; display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: 20px; padding: clamp(28px, 11vh, 120px) 24px clamp(24px, 6vh, 64px); text-align: center; overflow-y: auto; overscroll-behavior: contain; }
-header { display: grid; gap: 8px; max-width: 720px; }
-h1 { font-size: clamp(36px, 6.4vh, 64px); line-height: 1.08; }
-header p { font-size: clamp(17px, 2.4vh, 21px); font-weight: 600; text-wrap: balance; }
-.on-light header { color: #143b38; }
+/* The landscape is above, words and answers stand together on the hill. */
+main { height: 100dvh; display: flex; flex-direction: column; align-items: center; gap: clamp(18px, 3.4vh, 32px); padding: 54vh 24px 24px; text-align: center; overflow-y: auto; overscroll-behavior: contain; }
+header { display: grid; gap: 6px; max-width: 760px; }
+h1 { font-size: clamp(32px, 5.6vh, 56px); line-height: 1.1; }
+header p { font-size: clamp(17px, 2.3vh, 21px); font-weight: 600; text-wrap: balance; color: #e6efe6; }
+main.breathing { justify-content: flex-end; padding-block: 24px 5vh; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .panel { display: grid; justify-items: center; gap: 14px; width: min(720px, 100%); }
 .panel > p { font-weight: 700; }
 .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
@@ -20,10 +20,14 @@ form.panel { display: grid; width: min(720px, 100%); }
 /* Lines come in one after the other. */
 .enter > * { animation: enter 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--wait, 0s) + var(--order, 0) * 0.14s); }
 @keyframes enter { from { opacity: 0; transform: translateY(14px); } }
-.leaving { opacity: 0; transition: opacity 0.35s; }
+.leaving { opacity: 0; transition: opacity 0.4s; }
+html { background: var(--ink); transition: background-color 0.4s; }
+body { background: none; }
+body.dissolving { opacity: 0; transition: opacity 0.9s ease-in; }
+@keyframes appear { from { opacity: 0; } }
 
 /* Check-in */
-main.talking { justify-content: flex-start; text-align: start; gap: 24px; padding-top: clamp(24px, 7vh, 72px); }
+main.talking { text-align: start; gap: 24px; padding-top: clamp(24px, 7vh, 72px); }
 .talking header, .talking .conversation { width: min(620px, 100%); }
 .talking h1 { font-size: clamp(30px, 4.6vh, 42px); }
 .conversation { flex: 1; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
@@ -39,19 +43,21 @@ textarea { flex: 1; resize: none; border-radius: 24px; field-sizing: content; ma
 .ticket small { font-weight: 700; color: #7a531a; }
 .ticket.hold small { color: #a03a22; }
 .ticket button { background: #22302f; color: var(--cream); }
+.note { display: flex; align-items: center; gap: 10px; background: #ffffff24; border-radius: 22px; padding: 10px 12px 10px 18px; }
+.note span { flex: 1; overflow-wrap: anywhere; }
 .emergency { padding: 18px 20px; border-radius: 22px; background: #5a2430; }
 .emergency h2 { font-size: 20px; }
 .emergency .row { margin-top: 12px; }
 
-@media (max-height: 560px) { main { padding-block: 20px; } h1 { font-size: 32px; } }
+@media (max-height: 640px) { main { padding-top: 42vh; } main.welcome { padding-top: 30vh; } h1 { font-size: 30px; } }
 @media (prefers-reduced-motion: reduce) { .enter > * { animation-name: appear; } }
 
 /* First steps */
 .steps { display: flex; gap: 8px; }
 .steps i { width: 9px; height: 9px; border-radius: 99px; background: currentColor; opacity: 0.35; transition: width 0.4s, opacity 0.4s; }
 .steps i.now { width: 26px; opacity: 1; }
-.top { display: grid; justify-items: center; gap: clamp(16px, 4vh, 36px); }
-.on-light .top { color: #143b38; }
+.top { display: grid; justify-items: center; gap: clamp(12px, 2vh, 20px); }
+main.welcome { padding-top: 38vh; }
 .panel .chips { justify-content: center; }
 .panel .field { display: grid; gap: 6px; width: min(400px, 100%); text-align: start; font-weight: 700; }
 .panel .code { font-size: 30px; font-weight: 800; letter-spacing: 0.12em; text-align: center; min-height: 68px; border-radius: 22px; }

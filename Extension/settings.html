@@ -12,29 +12,43 @@
 </head>
 <body class="on-light">
   <div class="banner"><h1>Limit</h1></div>
+  <nav hidden aria-label="Areas">
+    <a href="#today">Today</a><a href="#limits">Limits</a><a href="#insights">Insights</a><a href="#gatekeeper">Gatekeeper</a><a href="#sessions">Session</a><a href="#devices">Devices</a>
+  </nav>
   <main hidden>
     <p class="error" id="problem" role="alert" hidden></p>
+    <p class="error" id="old" hidden>Your Limit server is older than this extension. Restart it to get everything.</p>
 
+    <div class="area" id="today">
+      <section class="summary wide">
+        <p><b id="today-total"></b> <span id="today-share"></span></p>
+      </section>
+      <section>
+        <h2>Now</h2>
+        <ul id="services"></ul>
+        <p class="muted" id="session" hidden></p>
+        <form id="focus" class="row">
+          <label>Focus for <input name="minutes" type="number" min="5" max="180" step="5" value="45" required> min</label>
+          <button class="primary">Start</button>
+        </form>
+      </section>
+      <section class="wide">
+        <h2 id="streak"></h2>
+        <ol id="streak-days"></ol>
+        <p class="muted">Days without an Emergency Pass or an abandoned session.</p>
+      </section>
+      <section class="wide">
+        <button class="plain" id="emergency-open">Emergency Pass</button>
+        <div class="panel" id="emergency" hidden>
+          <h2>Real emergency?</h2>
+          <p>Opens everything on all your devices. No questions, but it ends your streak.</p>
+          <div class="actions"><button data-minutes="30">30 min</button><button data-minutes="60">1 hour</button><button data-minutes="1440">24 hours</button><button class="plain" id="emergency-close">Cancel</button></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="area" id="limits">
     <section>
-      <h2>Now</h2>
-      <ul id="services"></ul>
-      <form id="focus" class="row">
-        <label>Focus for <input name="minutes" type="number" min="5" max="240" step="5" value="45" required> min</label>
-        <button class="primary">Start</button>
-      </form>
-      <p class="muted" id="session" hidden></p>
-    </section>
-
-    <section>
-      <h2>YouTube</h2>
-      <label class="row"><span>Hide Shorts</span><input type="checkbox" role="switch" name="hidesShorts"></label>
-      <label class="row"><span>Only show channels I follow<small>Your subscriptions replace the home page.</small></span><input type="checkbox" role="switch" name="onlySubscriptions"></label>
-      <label class="row"><span>Hide videos longer than the time I have left</span><input type="checkbox" role="switch" name="hidesWhatDoesNotFit"></label>
-      <div class="row"><label for="shortest">Never show videos shorter than</label><span class="length" id="shortest-field"></span></div>
-      <div class="row"><label for="longest">Never show videos longer than</label><span class="length" id="longest-field"></span></div>
-    </section>
-
-    <section class="wide">
       <h2>Rules</h2>
       <ul id="rules"></ul>
       <button id="add">Add a rule</button>
@@ -53,12 +67,13 @@
           <label>To <input name="end" type="time" value="17:00" required></label>
         </div>
         <fieldset><legend>Sites and apps</legend><div class="chips" id="apps"></div></fieldset>
+        <label class="stack">Name <input name="title" maxlength="40" placeholder="Optional" autocomplete="off"></label>
         <fieldset><legend>Days</legend><div class="chips" id="days"></div></fieldset>
         <div class="actions"><button class="primary">Save</button><button type="button" id="cancel">Cancel</button><button type="button" id="delete" class="plain">Delete rule</button></div>
       </form>
     </section>
 
-    <section class="wide">
+    <section>
       <h2>Before and after</h2>
       <label class="row"><span>Breathe before opening for</span><select name="pauseSeconds"><option value="0">No pause</option><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option></select></label>
       <label class="row"><span>Ask the Gatekeeper for more time<small>Off: say what for, then take up to 15 more minutes.</small></span><input type="checkbox" role="switch" name="extraTimeNeedsGatekeeper"></label>
@@ -67,21 +82,118 @@
         <div class="chips" id="ideas"></div>
         <form id="idea" class="inline"><input name="idea" maxlength="40" placeholder="Go for a walk" aria-label="Something you'd rather do" autocomplete="off" required><button>Add</button></form>
       </div>
-      <p class="muted" id="incognito" hidden>Private windows aren't covered yet. Turn on “Allow in Incognito” for Limit on the browser's extensions page.</p>
     </section>
 
-    <section class="wide">
+    <section>
+      <h2>YouTube</h2>
+      <label class="row"><span>Hide Shorts</span><input type="checkbox" role="switch" name="hidesShorts"></label>
+      <label class="row"><span>Only show channels I follow<small>Your subscriptions replace the home page.</small></span><input type="checkbox" role="switch" name="onlySubscriptions"></label>
+      <label class="row"><span>Hide videos longer than the time I have left</span><input type="checkbox" role="switch" name="hidesWhatDoesNotFit"></label>
+      <div class="row"><label for="shortest">Never show videos shorter than</label><span class="length" id="shortest-field"></span></div>
+      <div class="row"><label for="longest">Never show videos longer than</label><span class="length" id="longest-field"></span></div>
+    </section>
+    </div>
+
+    <div class="area" id="insights">
+      <section>
+        <h2 class="unseen">Insights</h2>
+        <div class="chips" role="radiogroup" aria-label="Range">
+          <label><input type="radio" name="range" value="week" checked><span>Week</span></label>
+          <label><input type="radio" name="range" value="month"><span>Month</span></label>
+          <label><input type="radio" name="range" value="year"><span>Year</span></label>
+        </div>
+        <div class="summary" aria-live="polite">
+          <p><b id="total"></b><span id="comparison"></span><span class="muted" id="span"></span></p>
+          <div class="steps"><button id="earlier" aria-label="Earlier">‹</button><button id="later" aria-label="Later">›</button></div>
+        </div>
+        <div class="panel chart"><p class="muted" id="detail"></p><div id="bars" role="group" aria-label="Time in guarded sites and apps"></div></div>
+        <dl id="counts"></dl>
+        <h2 id="checkins-title">Check-ins</h2>
+        <ul id="checkins"></ul>
+      </section>
+    </div>
+
+    <div class="area" id="gatekeeper">
+      <section>
+        <h2>Your Gatekeeper</h2>
+        <label class="row">Name <input id="gatekeeper-name" maxlength="24" autocomplete="off"></label>
+        <fieldset><legend>Personality</legend><div class="chips" id="personality"></div></fieldset>
+        <label class="stack">Strictness <input id="strictness" type="range" min="1" max="5" step="1"><small id="strictness-text"></small></label>
+        <label class="stack">What it should know <textarea id="instructions" rows="3" maxlength="600" placeholder="I want to be asleep by eleven. Ask me about my thesis."></textarea><small>It reads this in every check-in and chat.</small></label>
+      </section>
+      <section>
+        <h2>Memory</h2>
+        <ul id="memory"></ul>
+        <form id="note" class="inline"><input name="note" maxlength="200" placeholder="Add a note" aria-label="Something to remember" autocomplete="off" required><button>Add</button></form>
+      </section>
+      <section>
+        <h2 id="chat-title">Talk</h2>
+        <div id="talk" aria-live="polite"></div>
+        <form id="chat"><textarea name="text" rows="1" maxlength="1000" placeholder="Write something" aria-label="Write something" required></textarea><button class="primary">Send</button></form>
+      </section>
+      <form id="model">
+        <h2>AI model</h2>
+        <p class="muted">Answers in your browsers and on the Mac. An iPhone uses its own.</p>
+        <div class="chips">
+          <label><input type="radio" name="source" value="onDevice"><span>Built in</span></label>
+          <label><input type="radio" name="source" value="server"><span>Your AI server</span></label>
+        </div>
+        <p class="muted" id="model-note"></p>
+        <div id="model-server">
+          <label class="row">Type <select name="kind"><option value="ollama">Ollama</option><option value="lmStudio">LM Studio</option><option value="custom">Other</option></select></label>
+          <label class="row">Address <input name="address" inputmode="url" autocomplete="off" spellcheck="false"></label>
+          <label class="row">API key <input name="key" type="password" autocomplete="off"></label>
+          <label class="row">Model <input name="model" list="models" autocomplete="off" spellcheck="false"></label>
+          <datalist id="models"></datalist>
+        </div>
+        <div class="actions"><button type="button" id="test-model">Test check-in</button><button type="button" id="find-models">Find models</button><button type="button" class="plain" id="forget-key">Remove the API key</button></div>
+        <p id="model-result" role="status"></p>
+      </form>
+    </div>
+
+    <div class="area" id="sessions">
+      <section class="panel" id="running">
+        <h2 id="session-name"></h2>
+        <p><b id="session-left" role="timer"></b><span id="session-note"></span></p>
+        <div class="actions"><button id="pause-session">Pause</button><button class="plain" id="end-session">End early</button></div>
+        <div id="end-really" hidden><p>Everything opens again and your streak starts over.</p><div class="actions"><button id="end-yes">End early</button><button class="primary" id="end-no">Keep going</button></div></div>
+      </section>
+      <section id="no-session">
+        <h2>Saved sessions</h2>
+        <ul id="presets"></ul>
+        <h2>New session</h2>
+        <form id="plan">
+          <div class="chips">
+            <label><input type="radio" name="style" value="regular" checked><span>Regular</span></label>
+            <label><input type="radio" name="style" value="pomodoro"><span>Pomodoro</span></label>
+          </div>
+          <label class="row">Focus <span><input name="focus" type="number" min="5" max="180" step="5" value="25" required>min</span></label>
+          <div id="pomodoro">
+            <label class="row">Break <span><input name="break" type="number" min="1" max="30" value="5" required>min</span></label>
+            <label class="row">Rounds <span><input name="rounds" type="number" min="2" max="8" value="4" required></span></label>
+          </div>
+          <fieldset><legend>Close these</legend><div class="chips" id="closes"></div></fieldset>
+          <label class="row">Name <input name="name" maxlength="40" placeholder="Focus" autocomplete="off"></label>
+          <div class="actions"><button class="primary">Start session</button><button type="button" id="save-plan">Save for later</button></div>
+        </form>
+      </section>
+    </div>
+
+    <div class="area" id="devices">
+    <section>
       <h2>Devices</h2>
+      <p class="muted" id="incognito" hidden>Private windows aren't covered yet. Turn on “Allow in Incognito” for Limit on the browser's extensions page.</p>
       <p class="muted">Connect another browser or your phone to the same rules.</p>
       <div class="actions"><button id="invite">Add a device</button><button class="plain" id="change">Change server</button></div>
       <div id="invitation" hidden><b></b><p class="muted"></p></div>
     </section>
 
-    <section class="wide">
+    <section>
       <h2>Log</h2>
       <ol id="log"></ol>
     </section>
-    <button id="open" class="plain">All settings</button>
+    </div>
+    <button id="open" class="plain">Open Limit</button>
   </main>
 </body>
 </html>

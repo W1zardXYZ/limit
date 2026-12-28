@@ -15,7 +15,7 @@ async function request(path, body) {
       method: body ? "POST" : "GET",
       headers: { Authorization: `Bearer ${connection.key}` },
       body: body && JSON.stringify(body),
-      signal: AbortSignal.timeout(path === "checkin" ? 90_000 : 8_000),
+      signal: AbortSignal.timeout(["checkin", "chat", "model/test"].includes(path) ? 90_000 : path === "model/find" ? 15_000 : 8_000),
     });
   } catch {
     throw Object.assign(new Error("Can't reach your Limit server."), { offline: true });
@@ -50,14 +50,21 @@ async function enforce(status) {
   await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: old.map((rule) => rule.id), addRules: networkRules(status) });
   const next = Math.min(...status.services.map((service) => service.until ?? Infinity).filter((time) => time > Date.now()));
   if (next < Infinity) chrome.alarms.create("closing", { when: next + 200 });
+  if (next < Infinity && next - Date.now() > lastMinute) chrome.alarms.create("soon", { when: next - lastMinute + 100 });
   for (const tab of await chrome.tabs.query({})) await check(tab, status);
 }
+
+const lastMinute = 60_000;
 
 /// Puts Limit in front of a tab whose site isn't open. A page that is already there gets covered and stays as it was.
 /// One that is just loading, which the network rules can miss when it comes from the browser's cache, makes way for the pause screen.
 async function check(tab, status, isLoading = false) {
   const service = serviceFor(tab.url, status.services);
-  if (!service || isOpen(service)) return;
+  if (!service) return;
+  if (isOpen(service)) {
+    if (service.until && service.until - Date.now() <= lastMinute && !tab.discarded && !isLoading) await tell(tab.id, { type: "soon", service: service.id, until: service.until });
+    return;
+  }
   if (service.id === "youtube" && await finishesSoon(tab.id, service)) return;
   // The browser has put this one to sleep. Waking it goes through the network rules.
   if (tab.discarded) return;
@@ -68,9 +75,14 @@ async function check(tab, status, isLoading = false) {
 const replace = (tab, service) => chrome.tabs.update(tab.id, { url: chrome.runtime.getURL(`gate.html?service=${service.id}`) + "#" + tab.url }).catch(() => {});
 
 async function cover(tabId, service) {
+  return await tell(tabId, { type: "cover", service: service.id }) === true;
+}
+
+/// Speaks to the page, and brings along the script that understands it where it isn't there yet.
+async function tell(tabId, message) {
   try {
     await chrome.scripting.executeScript({ target: { tabId }, files: ["cover.js"], injectImmediately: true });
-    return await chrome.tabs.sendMessage(tabId, { type: "cover", service: service.id }, { frameId: 0 }) === true;
+    return await chrome.tabs.sendMessage(tabId, message, { frameId: 0 });
   } catch { return false; }
 }
 
@@ -142,7 +154,7 @@ const answers = {
     const answer = await request(path, body);
     const status = path === "checkin" ? answer.status : answer.services ? answer : null;
     if (status) await adopt(status);
-    else if (body) await refresh();
+    else if (path === "sync") await refresh();
     return answer;
   },
   /// A six-digit code is exchanged for a key first.

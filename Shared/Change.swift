@@ -39,6 +39,8 @@ struct Change: Codable, Equatable, Sendable {
     var video: VideoSettings?
     var ideas: [String]?
     var extraTimeNeedsGatekeeper: Bool?
+    /// The earliest of all devices, so streaks and comparisons are the same everywhere.
+    var firstUse: Date?
 
     /// `nil` when nothing changed that other devices need. The model choice stays on each device.
     init?(from old: AppState, to new: AppState) {
@@ -56,6 +58,7 @@ struct Change: Codable, Equatable, Sendable {
         if old.video != new.video { video = new.video }
         if old.ideas != new.ideas { ideas = new.ideas ?? [] }
         if old.extraTimeNeedsGatekeeper != new.extraTimeNeedsGatekeeper { extraTimeNeedsGatekeeper = new.extraTimeNeedsGatekeeper ?? false }
+        if new.firstUse < old.firstUse { firstUse = new.firstUse }
         if self == Change() { return nil }
     }
 
@@ -90,6 +93,7 @@ extension AppState {
         change.usage?.apply(to: &usage)
         change.pastSessions?.apply(to: &pastSessions)
         change.presets?.apply(to: &presets)
+        if let earlier = change.firstUse { firstUse = min(firstUse, earlier) }
         switch change.session {
         case .running(let running)?: session = running
         case .some(.none): session = nil
@@ -111,4 +115,11 @@ struct SyncReply: Codable, Sendable {
     var state: AppState
     /// Rules that can't be changed right now.
     var locked: [UUID]
+}
+
+/// One line of the server's log.
+struct LogEntry: Codable, Equatable, Sendable {
+    var date: Date
+    var device: String
+    var text: String
 }

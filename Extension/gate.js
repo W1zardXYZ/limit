@@ -13,22 +13,18 @@ document.documentElement.classList.toggle("over", isOver);
 
 // MARK: Coming and going
 
-/// The first screen paints the landscape, later ones only change its light.
-function setScene(time, height, { isFar = false, isQuick = false } = {}) {
+/// The first screen paints the landscape, later ones only change its light and how close it is.
+function setScene(time, height, view = "ground") {
   if (!scene) {
-    scene = makeScene(time);
-    scene.rise(height, 0);
-    if (isOver) scene.arrive(isQuick);
-    main.style.setProperty("--wait", isOver ? (isQuick ? "0.4s" : "3s") : "0s");
-    if (isOver) parent.postMessage("ready", "*");
-  } else {
-    main.style.setProperty("--wait", "0s");
-    scene.time = time;
+    scene = makeScene(time, document.body, view);
     scene.rise(height);
+    // What the landscape fades in from, and dissolves into at the end.
+    document.documentElement.style.backgroundColor = { dawn: "#f6d9a4", day: "#98d8e6", dusk: "#463a66" }[time] ?? "";
+    if (isOver) parent.postMessage("ready", "*");
   }
-  scene.distance = isFar ? "far" : null;
-  scene.number = null;
-  document.body.classList.toggle("on-light", time === "dawn" || time === "day");
+  scene.time = time;
+  scene.view = view;
+  scene.rise(height);
 }
 
 function show(title, text, ...panel) {
@@ -49,9 +45,16 @@ const pause = (milliseconds) => new Promise((resolve) => setTimeout(resolve, mil
 async function proceed() {
   if (isLeaving) return;
   isLeaving = true;
-  if (!isOver) return location.replace(serviceFor(target, [service]) ? target : `https://${service.sites[0]}/`);
+  // The sun comes up, then the way is free. Over a page, the page comes back through it.
   main.classList.add("leaving");
-  await scene?.lift();
+  scene?.say("");
+  setScene("day", 1);
+  if (!isOver) {
+    document.body.classList.add("dissolving");
+    await pause(900);
+    return location.replace(serviceFor(target, [service]) ? target : `https://${service.sites[0]}/`);
+  }
+  await pause(500);
   parent.postMessage("done", "*");
 }
 
@@ -59,10 +62,13 @@ async function proceed() {
 async function goodbye(title, text) {
   if (isLeaving) return;
   isLeaving = true;
+  scene.pace = 2;
   setScene("day", 1);
-  main.style.setProperty("--wait", "0.5s");
+  main.style.setProperty("--wait", "0.6s");
   show(title, text);
-  await pause(2200);
+  await pause(2600);
+  document.body.classList.add("dissolving");
+  await pause(700);
   if (!isOver && history.length > 2) history.go(-1); else ask("closeTab");
 }
 
@@ -89,7 +95,9 @@ async function load() {
   }
   // The server's clock can be a moment behind.
   if (service.access === "open") return setTimeout(load, 1000);
-  const next = service.access === "closed" ? "closed" : service.ended ? "ended" : "pause";
+  // Servers from before 28 December don't say that time ran out. Over an open page it's the only reason to be here.
+  if (isOver && status.ideas === undefined) service.ended ??= 0;
+  const next = service.access === "closed" ? "closed" : service.ended != null ? "ended" : "pause";
   if (next === showing) return;
   showing = next;
   if (next === "pause") return breathe();
@@ -99,30 +107,39 @@ async function load() {
 
 // MARK: Pause
 
-function breathe() {
-  setScene("dawn", 0, { isQuick: true });
-  const { heading, panel } = show("Breathe in", null, button("I can wait", () => goodbye("Good call.", `${service.name} isn't going anywhere.`)));
-  heading.ariaLive = "polite";
+async function breathe() {
+  setScene("dawn", 0.5, "breath");
+  main.className = "breathing";
+  const seconds = status.pauseSeconds, breaths = Math.max(1, Math.round(seconds / 10)), cycle = seconds / breaths, inhale = cycle * 0.42;
+  // Read out by screen readers. The words everyone sees are inside the sun.
+  const spoken = make("h1", { className: "unseen", tabIndex: -1, ariaLive: "polite" }, "Take a breath");
+  main.replaceChildren(spoken, make("div", { className: "panel enter" }, button("I can wait", () => { scene.say(""); goodbye("Good call.", `${service.name} isn't going anywhere.`); scene.exhale(); })));
+  spoken.focus({ preventScroll: true });
+  scene.say("Take a breath");
+  await pause(1900);
+  if (isLeaving) return;
 
-  // Four seconds in, six out. Time only passes while this page is in front.
+  // Time only passes while this page is in front.
   let elapsed = 0, last = performance.now(), wasIn;
+  scene.breathe(cycle, inhale);
+  document.addEventListener("visibilitychange", () => { scene.isPaused = document.hidden; });
   const timer = setInterval(() => {
     if (isLeaving) return clearInterval(timer);
     const now = performance.now();
     if (!document.hidden) elapsed += Math.min(now - last, 1000) / 1000;
     last = now;
-    if (elapsed >= status.pauseSeconds) {
+    if (elapsed >= seconds) {
       clearInterval(timer);
-      return choose();
+      scene.say("");
+      choose();
+      return scene.exhale();
     }
-    const isIn = elapsed % 10 < 4;
-    if (isIn !== wasIn) {
-      wasIn = isIn;
-      scene.rise(isIn ? 1 : 0, isIn ? 4 : 6);
-      heading.textContent = isIn ? "Breathe in" : "Breathe out";
-    }
-    scene.number = Math.ceil(status.pauseSeconds - elapsed);
-  }, 100);
+    const isIn = elapsed % cycle < inhale, left = breaths - Math.floor(elapsed / cycle);
+    if (isIn === wasIn) return;
+    wasIn = isIn;
+    spoken.textContent = isIn ? "Breathe in" : "Breathe out";
+    scene.say(spoken.textContent, breaths === 1 ? "" : left === 1 ? "last one" : `${left} breaths`);
+  }, 50);
 }
 
 const fitting = (lengths) => {
@@ -144,7 +161,7 @@ function lengthButtons(lengths, reason) {
 }
 
 function choose() {
-  setScene("dawn", 0.75);
+  setScene("dawn", 0.7);
   const left = service.minutesLeft;
   show(`Still want ${service.name}?`, left == null ? "Then pick how long." : `You have ${left} min left today. Pick how long.`,
     lengthButtons([5, 10, 20, 30, 45, 60]), button("I can wait", () => goodbye("Good call.", `${service.name} isn't going anywhere.`), "primary"));
@@ -155,17 +172,26 @@ function choose() {
 const duration = (minutes) => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`);
 
 function timeIsUp() {
-  setScene("dusk", 0.12);
+  // It starts as late afternoon, then the sun goes down.
+  if (!scene && isOver) {
+    setScene("dawn", 0.9);
+    scene.element.style.setProperty("--move", "6s");
+    scene.pace = 5;
+    main.style.setProperty("--wait", "3.4s");
+    setTimeout(() => { scene.element.style.removeProperty("--move"); scene.pace = 1.6; main.style.setProperty("--wait", "0s"); }, 7000);
+    scene.element.getBoundingClientRect();
+  }
+  setScene("dusk", 0.1);
   const { ended, minutesToday: today } = service;
   const ideas = [...(status.ideas?.length ? status.ideas : ["Stretch for a minute", "Get some water", "Step outside"])].sort(() => Math.random() - 0.5).slice(0, 3);
-  show(ended === 1 ? "That was your minute." : `That's your ${ended} minutes.`, today > ended ? `${duration(today)} of ${service.name} today. How about something else?` : "Hope it was a good one. What's next?",
+  show(!ended ? "That's your time." : ended === 1 ? "That was your minute." : `That's your ${ended} minutes.`, ended && today > ended ? `${duration(today)} of ${service.name} today. How about something else?` : "Hope it was a good one. What's next?",
     row(...ideas.map((idea) => button(idea, () => goodbye("Enjoy it.", idea)))),
     button("Close the tab", closeTab, "primary"),
     button("I need a bit more", () => (status.extraTimeNeedsGatekeeper ? checkIn() : whatFor()), "plain"));
 }
 
 function whatFor() {
-  setScene("dusk", 0.12);
+  setScene("dusk", 0.1);
   const unsure = "No idea, honestly";
   const reasons = [videoSites.includes(id) ? "Finish this video" : "Finish what I'm reading", "Look something up", "It's for work", unsure];
   const input = make("input", { maxLength: 100, placeholder: "Something else", ariaLabel: "Something else", autocomplete: "off" });
@@ -192,7 +218,7 @@ function nowClosed() {
 
 /// The numbers come from the page's address, so nothing but numbers is taken from there.
 function misfit() {
-  setScene("dawn", 0.6, { isQuick: true });
+  setScene("dawn", 0.6);
   const number = (name) => Number(parameters.get(name)) || 0, seconds = number("seconds"), why = parameters.get("why");
   const length = seconds >= 90 ? `${Math.round(seconds / 60)} minutes` : `${Math.round(seconds)} seconds`, least = number("least");
   const [title, text] = {
@@ -206,7 +232,7 @@ function misfit() {
 // MARK: Check-in
 
 function checkIn() {
-  setScene("night", 0.5, { isFar: true });
+  setScene("night", 0.5, "talk");
   const messages = [], talk = make("div", { className: "talk" });
   talk.ariaLive = "polite";
   const input = make("textarea", { rows: 1, maxLength: 500, placeholder: `Reply to ${status.gatekeeper}`, ariaLabel: `Reply to ${status.gatekeeper}` });
@@ -231,7 +257,7 @@ function checkIn() {
     const text = input.value.trim();
     if (!text || submit.disabled) return;
     input.value = "";
-    talk.querySelectorAll(".ticket, .error").forEach((element) => element.remove());
+    talk.querySelectorAll(".ticket, .note, .error").forEach((element) => element.remove());
     add("user", text);
     messages.push({ role: "user", text });
     submit.disabled = true;
@@ -240,6 +266,7 @@ function checkIn() {
       const answer = await send("checkin", { service: id, messages });
       thinking.textContent = answer.reply;
       messages.push({ role: "assistant", text: answer.reply });
+      if (answer.remember) remember(talk, answer.remember);
       if (answer.decision === "pass") pass(talk, answer.minutes);
       if (answer.decision === "hold") hold(talk, form, answer.status.services.find((entry) => entry.id === id)?.holdUntil);
     } catch (error) {
@@ -259,6 +286,17 @@ function reasonText() {
   if (reason.includes("limit")) return `Today's limit is used up. Tell ${status.gatekeeper} if you need more.`;
   if (service.access === "closed") return `Your schedule keeps it closed at this hour. Tell ${status.gatekeeper} if you need it anyway.`;
   return `Your ${service.ended ?? ""} minutes are over. Tell ${status.gatekeeper} what you need more for.`;
+}
+
+/// The Gatekeeper only suggests, nothing is kept without a yes.
+function remember(talk, note) {
+  const line = make("div", { className: "note" }, make("span", {}, `Remember this? ${note}`),
+    button("Remember", async ({ target: tapped }) => {
+      tapped.disabled = true;
+      try { await send("remember", { note }); line.remove(); } catch (error) { line.after(make("p", { className: "error" }, error.message)); tapped.disabled = false; }
+    }), button("No", () => line.remove(), "plain"));
+  talk.append(line);
+  line.scrollIntoView({ block: "end" });
 }
 
 function pass(talk, minutes) {

@@ -14,6 +14,7 @@ let package = Package(
             name: "limit-server",
             dependencies: [.product(name: "Hummingbird", package: "hummingbird"), .product(name: "Crypto", package: "swift-crypto")],
             path: ".",
-            sources: ["Server", "Shared/Model.swift", "Shared/Gate.swift", "Shared/Change.swift", "Shared/Storage.swift", "Shared/AppCatalog.swift", "App/Gatekeeper"]),
+            exclude: ["Mac"],
+            sources: ["Server", "Shared/Model.swift", "Shared/Gate.swift", "Shared/Change.swift", "Shared/Storage.swift", "Shared/AppCatalog.swift", "Gatekeeper"]),
     ]
 )

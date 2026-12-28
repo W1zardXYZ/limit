@@ -71,12 +71,6 @@ actor Hub {
     }
 }
 
-struct LogEntry: Codable, Sendable {
-    var date: Date
-    var device: String
-    var text: String
-}
-
 extension Change {
     /// What happened, in words. Time spent is left out here, it is in the state.
     func entries(before old: AppState, device: String, at now: Date) -> [LogEntry] {

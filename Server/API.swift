@@ -55,19 +55,26 @@ private struct PairReply: Codable { var key: String }
 private struct ServiceRequest: Codable { var service: String }
 private struct UsageRequest: Codable { var service: String; var seconds: Double }
 private struct EmergencyRequest: Codable { var minutes: Int }
-private struct CheckInRequest: Codable {
-    struct Message: Codable { var role: ChatMessage.Role; var text: String }
-    var service: String
-    var messages: [Message]
+private struct Message: Codable {
+    var role: ChatMessage.Role
+    var text: String
+
+    static func chat(_ messages: [Message]) throws -> [ChatMessage] {
+        let recent = messages.suffix(20).map { ChatMessage(role: $0.role, text: String($0.text.prefix(1000))) }
+        guard recent.last?.role == .user else { throw HTTPError(.badRequest, message: "Nothing to answer.") }
+        return recent
+    }
 }
+private struct CheckInRequest: Codable { var service: String; var messages: [Message] }
+private struct ChatRequest: Codable { var messages: [Message] }
+private struct NoteRequest: Codable { var note: String }
 private struct CheckInReply: Codable { var reply: String; var decision: Verdict.Decision; var minutes: Int; var remember: String; var status: Status }
 
 struct API: Sendable {
     var hub: Hub
     var devices: Devices
     var pairing: Pairing
-    var model: ModelSettings
-    var modelKey: String?
+    var model: ModelStore
 
     func router() -> Router<DeviceContext> {
         let router = Router(context: DeviceContext.self)
@@ -118,20 +125,42 @@ struct API: Sendable {
             let checkIn: CheckInRequest = try await body(request)
             let app = try await guarded(checkIn.service), state = await hub.state, now = Date.now
             guard state.activeHold(for: app.id, at: now) == nil else { throw HTTPError(.conflict, message: "\(app.name) is on hold.") }
-            let messages = checkIn.messages.suffix(20).map { ChatMessage(role: $0.role, text: String($0.text.prefix(1000))) }
-            guard messages.last?.role == .user else { throw HTTPError(.badRequest, message: "Nothing to answer.") }
-            let verdict: Verdict
-            do {
-                verdict = try await Gatekeeper(settings: model, profile: state.gatekeeper, apiKey: modelKey)
-                    .checkIn(app, reason: state.blockReason(for: app.id, at: now), messages: messages, state: state, now: now)
-            } catch let error as GatekeeperError { throw HTTPError(.badGateway, message: error.localizedDescription) }
-            let reason = messages.filter { $0.role == .user }.map(\.text).joined(separator: " / ")
+            let messages = try Message.chat(checkIn.messages), gatekeeper = await model.gatekeeper(state.gatekeeper)
+            let verdict = try await answering { try await gatekeeper.checkIn(app, reason: state.blockReason(for: app.id, at: now), messages: messages, state: state, now: now) }
+            let reason = messages.reasonGiven
             switch verdict.decision {
             case .ask: break
             case .pass: await hub.offer(app.id, minutes: verdict.minutes, reason: reason, to: context.device)
             case .hold: try await hub.update(by: context.device) { $0.hold(app, reason: reason, at: .now) }
             }
             return try await json(CheckInReply(reply: verdict.reply, decision: verdict.decision, minutes: verdict.minutes, remember: verdict.remember, status: status()))
+        }
+
+        api.post("chat") { request, _ in
+            let messages = try Message.chat((await body(request) as ChatRequest).messages), gatekeeper = await model.gatekeeper(await hub.state.gatekeeper)
+            return try json(["reply": try await answering { try await gatekeeper.chat(messages: messages) }])
+        }
+
+        // Something the Gatekeeper noticed and the user agreed to keep.
+        api.post("remember") { request, context in
+            let note = String((try await body(request) as NoteRequest).note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
+            guard !note.isEmpty else { throw HTTPError(.badRequest, message: "Nothing to remember.") }
+            try await hub.update(by: context.device) { if !$0.gatekeeper.memory.contains(note) { $0.gatekeeper.memory.append(note) } }
+            return try await json(status())
+        }
+
+        api.get("model") { _, _ in try json(await model.info) }
+        api.post("model") { request, _ in
+            try await model.save(body(request, limit: 16 * 1024))
+            return try json(await model.info)
+        }
+        api.post("model/find") { request, _ in
+            let edit: ModelEdit = try await body(request, limit: 16 * 1024)
+            return try json(["models": try await answering { try await model.models(edit) }])
+        }
+        api.post("model/test") { _, _ in
+            let gatekeeper = await model.gatekeeper(await hub.state.gatekeeper)
+            return try json(try await answering { try await gatekeeper.test() })
         }
 
         api.post("pass") { request, context in
@@ -154,6 +183,11 @@ struct API: Sendable {
             return try await json(status())
         }
         return router
+    }
+
+    /// The model's troubles are explained to the user, not logged as ours.
+    private func answering<Value: Sendable>(_ work: () async throws -> Value) async throws -> Value {
+        do { return try await work() } catch let error as GatekeeperError { throw HTTPError(.badGateway, message: error.localizedDescription) }
     }
 
     private func guarded(_ id: String) async throws -> GuardedApp {

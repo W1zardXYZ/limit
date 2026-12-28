@@ -20,8 +20,6 @@ struct LimitApp: App {
 }
 
 struct RootView: View {
-    enum Screen: Hashable { case today, limits, insights, gatekeeper, session }
-
     @Environment(AppStore.self) private var store
     @Environment(\.scenePhase) private var scenePhase
     @State private var screen = Screen.today
@@ -44,7 +42,7 @@ struct RootView: View {
         .task(id: scenePhase) {
             while scenePhase == .active, !Task.isCancelled {
                 try? await store.syncNow()
-                try? await Task.sleep(for: .seconds(20))
+                try? await Task.sleep(for: .seconds(5))
             }
         }
         #if DEBUG
@@ -55,8 +53,7 @@ struct RootView: View {
     #if DEBUG
     /// `-screen limits` opens a tab, `-checkIn instagram` a check-in.
     private func openRequestedScreen() {
-        let names: [String: Screen] = ["today": .today, "limits": .limits, "insights": .insights, "gatekeeper": .gatekeeper, "session": .session]
-        if let name = UserDefaults.standard.string(forKey: "screen"), let target = names[name] { screen = target }
+        if let name = UserDefaults.standard.string(forKey: "screen"), let target = Screen(rawValue: name) { screen = target }
         if let id = UserDefaults.standard.string(forKey: "checkIn") { store.checkingIn = store.state.app(id) }
     }
     #endif
