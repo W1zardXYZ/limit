@@ -21,8 +21,8 @@ actor Pairing {
     func inviteFirstDevice() throws {
         guard try devices.all().isEmpty else { return }
         start(until: .distantFuture)
-        print("\nNo devices yet. Connect the first one with the code \(code!.prefix(3)) \(code!.suffix(3))\n")
-        fflush(stdout)
+        // Written directly, since `print` holds lines back when the output is a log file.
+        FileHandle.standardOutput.write(Data("\nNo devices yet. Connect the first one with the code \(code!.prefix(3)) \(code!.suffix(3))\n\n".utf8))
     }
 
     /// The new device's key, or `nil` for a wrong code. A few wrong ones end the code, so it can't be guessed.
