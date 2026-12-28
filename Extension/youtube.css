@@ -1,0 +1,18 @@
+html[data-limit-no-shorts] :is(
+  ytd-reel-shelf-renderer, ytm-reel-shelf-renderer, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2,
+  ytd-rich-shelf-renderer[is-shorts], ytd-rich-section-renderer:has([is-shorts]),
+  grid-shelf-view-model:has(a[href^="/shorts/"]), ytd-item-section-renderer ytd-reel-item-renderer,
+  ytd-guide-entry-renderer:has(a[href="/shorts/"], a[title="Shorts"]), ytd-mini-guide-entry-renderer:has(a[href="/shorts/"], a[title="Shorts"]),
+  ytm-pivot-bar-item-renderer:has(.pivot-shorts), yt-tab-shape[tab-title="Shorts"], yt-chip-cloud-chip-renderer:has([title="Shorts"])
+),
+html[data-limit-no-shorts] :is(
+  ytd-rich-item-renderer, ytd-video-renderer, ytd-grid-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model,
+  ytm-video-with-context-renderer, ytm-compact-video-renderer
+):has(a[href*="/shorts/"]),
+/* Hidden until youtube.js knows the video fits. */
+html[data-limit-fit] :is(
+  ytd-rich-item-renderer, ytd-video-renderer, ytd-grid-video-renderer, ytd-compact-video-renderer, ytd-playlist-video-renderer, yt-lockup-view-model,
+  ytm-video-with-context-renderer, ytm-compact-video-renderer, ytd-radio-renderer, ytd-playlist-renderer, .ytp-ce-video, .ytp-videowall-still, .ytp-modern-videowall-still
+):not([data-limit-fits]),
+/* With no time left nothing fits, and YouTube would load more forever. */
+html[data-limit-fit="none"] ytd-continuation-item-renderer { display: none !important; }

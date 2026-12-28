@@ -1,0 +1,163 @@
+import SwiftUI
+
+struct GatekeeperView: View {
+    @Environment(AppStore.self) private var store
+    @State private var renames = false
+    @State private var newName = ""
+    @State private var chats = false
+
+    private var profile: GatekeeperProfile { store.state.gatekeeper }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 24) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Your Gatekeeper").font(.footnote).foregroundStyle(.secondary)
+                            Text(profile.name).font(.system(.title2, design: .serif))
+                        }
+                        Spacer()
+                        Button("Rename") { newName = profile.name; renames = true }.font(.subheadline.weight(.medium))
+                    }
+                    .card()
+                    personality
+                    strictness
+                    VStack(spacing: 10) {
+                        link("AI model", detail: modelSummary, icon: "cpu") { ModelView() }
+                        link("Custom instructions", detail: profile.instructions.isEmpty ? "Goals, or how it should speak to you" : profile.instructions, icon: "text.quote") { InstructionsView() }
+                        link("Memory", detail: profile.memory.isEmpty ? "Nothing remembered yet. You decide what stays." : "\(profile.memory.count) remembered", icon: "leaf") { MemoryView() }
+                        #if !SCREEN_TIME // Screen Time names apps differently on every device.
+                        link("Devices", detail: store.sync == nil ? "Share rules and time with your Mac and iPad" : "Connected to your server", icon: "laptopcomputer.and.iphone") { SyncView() }
+                        #endif
+                    }
+                    Button("Chat now", systemImage: "bubble.left.and.bubble.right") { chats = true }.buttonStyle(PrimaryButtonStyle())
+                }
+                .padding(.horizontal, 20).padding(.bottom, 32)
+            }
+            .screenBackground()
+            .navigationTitle("Gatekeeper")
+            .fullScreenCover(isPresented: $chats) { CheckInView(app: nil, reason: nil) }
+            .alert("Name your Gatekeeper", isPresented: $renames) {
+                TextField("Name", text: $newName)
+                Button("Save") {
+                    let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !name.isEmpty { store.update { $0.gatekeeper.name = String(name.prefix(24)) } }
+                }
+                Button("Cancel", role: .cancel) {}
+            }
+        }
+    }
+
+    private var personality: some View {
+        VStack(spacing: 8) {
+            SectionLabel(text: "Personality")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], spacing: 8) {
+                ForEach(GatekeeperProfile.Personality.allCases) { option in
+                    let isOn = profile.personality == option
+                    Button(option.title) { store.update { $0.gatekeeper.personality = option } }
+                        .buttonStyle(.plain).font(.subheadline.weight(isOn ? .semibold : .regular)).foregroundStyle(isOn ? .black : .primary)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, minHeight: 48).background(isOn ? Color.sage : .card, in: .rect(cornerRadius: 14))
+                        .accessibilityAddTraits(isOn ? .isSelected : [])
+                }
+            }
+        }
+    }
+
+    private var strictness: some View {
+        VStack(spacing: 10) {
+            SectionLabel(text: "Strictness")
+            HStack(alignment: .bottom, spacing: 6) {
+                ForEach(1...5, id: \.self) { level in
+                    Button { store.update { $0.gatekeeper.strictness = level } } label: {
+                        RoundedRectangle(cornerRadius: 8).fill(level <= profile.strictness ? Color.sage : .card)
+                            .frame(height: 20 + CGFloat(level) * 9).frame(maxWidth: .infinity, minHeight: 66, alignment: .bottom).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .animation(.snappy, value: profile.strictness)
+            .accessibilityElement()
+            .accessibilityLabel("Strictness")
+            .accessibilityValue(profile.strictnessTitle)
+            .accessibilityAdjustableAction { direction in
+                store.update { $0.gatekeeper.strictness = min(5, max(1, $0.gatekeeper.strictness + (direction == .increment ? 1 : -1))) }
+            }
+            HStack {
+                Text(profile.strictnessTitle).font(.subheadline.weight(.semibold))
+                Spacer()
+                Text("Passes up to \(profile.longestPass) min").font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var modelSummary: String {
+        let model = store.state.model
+        if model.source == .onDevice { return OnDeviceModel.problem == nil ? "Apple Intelligence, on this iPhone" : "On-device model unavailable" }
+        return model.model.isEmpty ? "Your server isn't set up yet" : "\(model.model), on \(model.serverKind == .custom ? "your server" : model.serverKind.title)"
+    }
+
+    private func link(_ title: String, detail: String, icon: String, @ViewBuilder destination: @escaping () -> some View) -> some View {
+        NavigationLink(destination: destination) {
+            HStack(spacing: 14) {
+                Image(systemName: icon).foregroundStyle(.sage).frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.headline)
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
+            }
+            .card().contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct InstructionsView: View {
+    @Environment(AppStore.self) private var store
+    @State private var text = ""
+
+    var body: some View {
+        Form {
+            Group {
+                Section {
+                    TextField("I want to be asleep by eleven. Ask me about my thesis.", text: $text, axis: .vertical).lineLimit(5...12)
+                } footer: { Text("Your Gatekeeper reads this in every check-in and chat.") }
+            }
+            .listRowBackground(Color.card)
+        }
+        .themedList()
+        .navigationTitle("Custom instructions")
+        .onAppear { text = store.state.gatekeeper.instructions }
+        .onDisappear { store.update { $0.gatekeeper.instructions = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(600)) } }
+    }
+}
+
+private struct MemoryView: View {
+    @Environment(AppStore.self) private var store
+    @State private var note = ""
+
+    var body: some View {
+        List {
+            Group {
+                Section {
+                    ForEach(Array(store.state.gatekeeper.memory.enumerated()), id: \.offset) { Text($0.element) }
+                        .onDelete { offsets in store.update { $0.gatekeeper.memory.remove(atOffsets: offsets) } }
+                    HStack {
+                        TextField("Add a note", text: $note)
+                        Button("Add") {
+                            store.update { $0.gatekeeper.memory.append(note.trimmingCharacters(in: .whitespaces)) }
+                            note = ""
+                        }
+                        .disabled(note.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                } footer: { Text("Your Gatekeeper suggests notes during check-ins. Nothing is saved until you agree. Swipe to delete.") }
+            }
+            .listRowBackground(Color.card)
+        }
+        .themedList()
+        .navigationTitle("Memory")
+    }
+}
