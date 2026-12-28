@@ -1,4 +1,4 @@
-import { ask, chip, make, send } from "./shared.js";
+import { ask, chip, make, send, serverAddress } from "./shared.js";
 import { makeScene } from "./scene.js";
 
 const main = document.querySelector("main"), scene = makeScene("dawn", document.body, "near");
@@ -27,7 +27,9 @@ function show(title, text, ...panel) {
 
 function complain(error) {
   main.querySelector(".error")?.remove();
-  main.querySelector(".panel").append(make("p", { className: "error", role: "alert" }, error.message));
+  const note = make("p", { className: "error", role: "alert" }, error.message);
+  main.querySelector(".panel").append(note);
+  note.scrollIntoView({ block: "nearest" });
 }
 
 const steps = () => [hello, connect, sites, ...(chosen.sites.has("youtube") ? [youtube] : []), breath, ideas, done];
@@ -41,7 +43,7 @@ function hello() {
 }
 
 async function connect() {
-  const address = make("input", { type: "url", name: "server", value: server, required: true, autocomplete: "off" });
+  const address = make("input", { inputMode: "url", spellcheck: false, name: "server", value: server, required: true, autocomplete: "off" });
   const code = make("input", { className: "code", name: "code", required: true, autocomplete: "off", spellcheck: false, placeholder: "123 456", ariaLabel: "Code" });
   const name = make("input", { name: "name", value: browserName(), maxLength: 40, required: true, autocomplete: "off" });
   const where = make("label", { className: "field" }, "Address of your server", address), next = button("Connect", join);
@@ -53,7 +55,7 @@ async function connect() {
     if (next.disabled) return;
     next.disabled = true;
     try {
-      const origin = new URL(address.value.includes("://") ? address.value : `https://${address.value}`).origin;
+      const origin = serverAddress(address.value);
       await ask("connect", { server: origin, key: code.value.trim(), name: name.value.trim() });
       server = origin;
       await afterConnecting();

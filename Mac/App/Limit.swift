@@ -66,9 +66,11 @@ final class Limit {
     }
 
     func connect(to address: String, code: String) async throws {
-        var address = address.trimmingCharacters(in: .whitespaces.union(["/"]))
-        if !address.contains("://") { address = "https://" + address }
-        let new = try await Client.pair(code: code.filter(\.isNumber), at: address)
+        let address = try SyncClient.address(from: address), new = try await Client.pair(code: code.filter(\.isNumber), at: address)
+        // A server that is still empty gets what this Mac has. One in use already has its own rules.
+        if store.sync?.lastSync != nil, let mine = Change(from: AppState(), to: store.state), try await SyncClient.send([], to: address, key: new.key).state.rules.isEmpty {
+            _ = try await SyncClient.send([mine], to: address, key: new.key, timeout: 30)
+        }
         UserDefaults.standard.set(address, forKey: "server")
         runsServer = false
         server.stop()

@@ -20,3 +20,13 @@ export function clock(milliseconds) {
 
 /// One answer to tap in a `.chips` group.
 export const chip = (name, value, label, checked, type = "checkbox") => make("label", {}, make("input", { type, name, value, checked }), make("span", {}, label));
+
+/// Completes what people type, by the same rule as `SyncClient.address`: https for names on the internet, http for the own network.
+export function serverAddress(typed) {
+  const text = typed.trim(), host = text.split("/")[0];
+  const isNear = host.includes(":") || !host.includes(".") || host.endsWith(".local") || /^[\d.]+$/.test(host);
+  const url = new URL(text.includes("://") ? text : `${isNear ? "http" : "https"}://${text}`);
+  // Chrome keeps a space in a name as %20.
+  if (!/^https?:$/.test(url.protocol) || url.hostname.includes("%")) throw new TypeError("Not a web address");
+  return url.origin;
+}

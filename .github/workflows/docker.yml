@@ -25,7 +25,10 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/w1zardxyz/limit:latest
+          # The second one stays as it is, to go back to if an update goes wrong.
+          tags: |
+            ghcr.io/w1zardxyz/limit:latest
+            ghcr.io/w1zardxyz/limit:sha-${{ github.sha }}
           labels: org.opencontainers.image.source=https://github.com/W1zardXYZ/limit
           cache-from: type=gha
           cache-to: type=gha,mode=max

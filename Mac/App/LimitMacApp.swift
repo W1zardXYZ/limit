@@ -210,9 +210,9 @@ private struct ThisMacView: View {
     private var otherServer: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Use another server").font(.system(.title2, design: .rounded, weight: .bold))
-            Text("Rules on this Mac's own server stay there and aren't copied.").foregroundStyle(.secondary)
+            Text("If it has no rules yet, yours and your history are copied there. Your browsers and other devices have to be connected to it once, too.").foregroundStyle(.secondary)
             TextField("Address", text: $address, prompt: Text(verbatim: "https://limit.example.com"))
-            TextField("Code", text: $otherCode, prompt: Text("Six digits, from “Add a device”"))
+            TextField("Code", text: $otherCode, prompt: Text("Six digits, from its log or “Add a device”"))
             if let problem { Text(problem).foregroundStyle(.coral) }
             HStack {
                 Spacer()

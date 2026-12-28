@@ -72,7 +72,7 @@ final class AppStore {
     /// Merges what is on this device into the server. Settings that can't be merged come from the server, unless it is new.
     /// A six-digit code is exchanged for a key first.
     func connect(to address: String, key: String) async throws {
-        let digits = key.filter { !$0.isWhitespace }
+        let address = try SyncClient.address(from: address), digits = key.filter { !$0.isWhitespace }
         let key = digits.count == 6 && digits.allSatisfy(\.isNumber) ? try await SyncClient.pair(code: digits, at: address) : key
         let reply = try await SyncClient.send([], to: address, key: key)
         guard Keychain.store(key, as: .deviceKey) else { throw CocoaError(.fileWriteUnknown) }

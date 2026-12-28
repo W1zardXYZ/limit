@@ -28,6 +28,24 @@ Other commands: `limit-server add <device>` (prints a key instead of using a cod
 | `LIMIT_HOST`, `LIMIT_PORT` | `127.0.0.1`, `8430`. Use `0.0.0.0` so other devices can connect. |
 | `LIMIT_MODEL_URL`, `LIMIT_MODEL`, `LIMIT_MODEL_KEY` | unset: Apple's on-device model, on a Mac |
 
+## Run the server in a container
+
+Then limits also hold and sync while the Mac sleeps. The image is `ghcr.io/w1zardxyz/limit`, for Intel and AMD:
+
+```
+docker run -d --name limit --restart unless-stopped -p 8430:8430 -e TZ=Etc/UTC -v /path/to/data:/data ghcr.io/w1zardxyz/limit
+```
+
+1. Set `TZ` to your time zone, schedules and daily limits follow it. The data folder has to belong to user and group 568, or add `--user` with another one.
+2. The container's log shows a six-digit code for the first device.
+3. In Limit on the Mac: This Mac, "Use another…", the address with port 8430, and the code. The Mac's rules and history are copied to a server that has none, and the Mac stops running its own.
+4. Connect every browser and phone again with "Get a code": in the extension Devices, "Change server", on the iPhone Devices.
+5. Under Gatekeeper, AI model, connect a model. The container has none of its own. Without a model everything works except check-ins, chat and passes from them. The Emergency Pass still works.
+
+Away from home the server needs an https address, for example through a VPN or a reverse proxy. Set that up after the first device is connected. Without a scheme, Limit uses https for internet names and http for numeric addresses, names with a port and `.local`. Over http the device key can be read by others on the same network.
+
+Everything is in the data folder. `state.json` holds rules and history, `log.jsonl` the log, `devices.json` hashes of the device keys, `model.json` the model and its key. To go back to an earlier version, use one of the `sha-…` tags instead of `latest`.
+
 ## AI model
 
 Choose under Gatekeeper, AI model. The iPhone has its own choice. The Mac app and the browsers share the one of the server, and a choice made there wins over the variables above: Apple's on-device model, or your own server (Ollama, LM Studio, or anything with an OpenAI-style `/v1/chat/completions`). The iPhone keeps its key in the Keychain, the server in a file only its own user can read. No device can read a saved key back, and it is dropped when the address changes. Nothing switches between them by itself. Strictness caps the length of a Pass in code, whatever the model answers.

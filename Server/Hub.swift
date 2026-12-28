@@ -14,9 +14,18 @@ actor Hub {
     init(folder: URL) throws {
         self.folder = folder
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Otherwise it would only show when the first device connects, and the server would look healthy until then.
+        let probe = folder.appending(path: ".write-test")
+        do { try Data().write(to: probe) } catch { throw Unwritable(folder: folder.path) }
+        try? FileManager.default.removeItem(at: probe)
         let url = folder.appending(path: "state.json")
         revision = FileManager.default.fileExists(atPath: url.path) ? 1 : 0
         state = Storage.loadOrStartFresh(from: url)
+    }
+
+    struct Unwritable: Error, CustomStringConvertible {
+        var folder: String
+        var description: String { "Can't write to \(folder). It has to belong to the user the server runs as, which is \(getuid()) here." }
     }
 
     func update(by device: String, at now: Date = .now, _ change: (inout AppState) -> Void) throws {

@@ -22,6 +22,22 @@ struct SyncSettings: Codable, Equatable {
 enum SyncClient {
     struct Invite: Codable, Equatable { var code: String; var seconds: Int }
 
+    /// Completes what people type. A name on the internet gets https, so the key is never sent in the open.
+    /// A numeric address, a port or a name from the own network gets http, because there is no certificate. Same in `shared.js`.
+    static func address(from typed: String) throws -> String {
+        var text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.contains("://") {
+            let host = text.prefix { $0 != "/" }
+            let isNear = host.contains(":") || !host.contains(".") || host.hasSuffix(".local") || host.allSatisfy { $0.isNumber || $0 == "." }
+            text = (isNear ? "http://" : "https://") + text
+        }
+        guard let typed = URLComponents(string: text), ["http", "https"].contains(typed.scheme?.lowercased()), typed.host?.isEmpty == false else { throw SyncError.badAddress }
+        var origin = URLComponents()
+        (origin.scheme, origin.host, origin.port) = (typed.scheme, typed.host, typed.port)
+        guard let address = origin.string else { throw SyncError.badAddress }
+        return address
+    }
+
     static func send(_ changes: [Change], to address: String, key: String, timeout: TimeInterval = 10) async throws -> SyncReply {
         try await post(SyncRequest(changes: changes), to: "api/sync", at: address, key: key, timeout: timeout)
     }
@@ -49,8 +65,7 @@ enum SyncClient {
     }
 
     private static func send<Reply: Decodable>(_ body: Data?, to path: String, at address: String, key: String?, timeout: TimeInterval, decoder: JSONDecoder = .init()) async throws -> Reply {
-        guard var url = try? ServerModel.baseURL(from: address) else { throw SyncError.badAddress }
-        if url.lastPathComponent == "v1" { url.deleteLastPathComponent() }
+        guard let url = URL(string: address) else { throw SyncError.badAddress }
         var request = URLRequest(url: url.appending(path: path), timeoutInterval: timeout)
         if let body { (request.httpMethod, request.httpBody) = ("POST", body) }
         if let key { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
