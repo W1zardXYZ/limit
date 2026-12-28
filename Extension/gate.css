@@ -1,29 +1,60 @@
-body { min-height: 100dvh; display: grid; }
-main { width: min(560px, 100% - 40px); margin: auto; padding: 40px 0; }
+html, body { height: 100%; }
+/* Over a page the evening falls slowly, so nothing may cover that page before. */
+html.over, html.over body { background: transparent; }
+body { overflow: hidden; }
+main { height: 100dvh; display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: 20px; padding: clamp(28px, 11vh, 120px) 24px clamp(24px, 6vh, 64px); text-align: center; overflow-y: auto; overscroll-behavior: contain; }
+header { display: grid; gap: 8px; max-width: 720px; }
+h1 { font-size: clamp(36px, 6.4vh, 64px); line-height: 1.08; }
+header p { font-size: clamp(17px, 2.4vh, 21px); font-weight: 600; text-wrap: balance; }
+.on-light header { color: #143b38; }
+.panel { display: grid; justify-items: center; gap: 14px; width: min(720px, 100%); }
+.panel > p { font-weight: 700; }
+.row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+form.panel { display: grid; width: min(720px, 100%); }
+.panel .primary { min-width: 220px; min-height: 54px; font-size: 18px; }
+.panel .plain { color: #d9e6df; }
+.panel form.inline { display: flex; gap: 8px; width: min(460px, 100%); }
+.panel form.inline input { flex: 1; min-width: 0; border-radius: 999px; padding-inline: 20px; }
+.panel input:not([type]), .panel input[type="url"], textarea { background: #0a2a2c99; border-color: #ffffff2e; }
 
-/* Breathing: the sun rises as you breathe in and sets as you breathe out. */
-.breath { display: grid; justify-items: center; gap: 28px; text-align: center; }
-.sky { position: relative; width: 320px; height: 220px; overflow: hidden; border-bottom: 3px solid var(--sage); }
-.sun { position: absolute; left: 80px; bottom: -160px; width: 160px; height: 160px; border-radius: 50%; background: var(--gold); transition: transform 1s ease-in-out; }
-.sun.in { transform: translateY(-180px); }
-.breath h1 { font-size: 44px; line-height: 1.1; min-height: 1.1em; }
-.count { font: 400 22px var(--serif); font-variant-numeric: tabular-nums; }
-.choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+/* Lines come in one after the other. */
+.enter > * { animation: enter 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--wait, 0s) + var(--order, 0) * 0.14s); }
+@keyframes enter { from { opacity: 0; transform: translateY(14px); } }
+.leaving { opacity: 0; transition: opacity 0.35s; }
 
 /* Check-in */
-.checkin header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px; }
-.checkin h1 { font-size: 28px; line-height: 1.2; }
-.talk { display: grid; gap: 12px; }
-.talk p { max-width: 80%; padding: 11px 16px; border-radius: 20px; background: var(--card); justify-self: start; overflow-wrap: anywhere; }
-.talk p.user { background: var(--sage); color: #10130f; justify-self: end; }
-form { display: flex; gap: 8px; margin-top: 20px; }
-form textarea { flex: 1; resize: none; border-radius: 24px; field-sizing: content; max-height: 160px; }
-.ticket { display: flex; justify-content: space-between; align-items: center; gap: 16px; background: var(--cream); color: #1e211c; border-radius: 14px; padding: 18px 20px; }
-.ticket b { display: block; font: 400 34px/1.15 var(--serif); font-variant-numeric: tabular-nums; }
+main.talking { justify-content: flex-start; text-align: start; gap: 24px; padding-top: clamp(24px, 7vh, 72px); }
+.talking header, .talking .conversation { width: min(620px, 100%); }
+.talking h1 { font-size: clamp(30px, 4.6vh, 42px); }
+.conversation { flex: 1; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.talk { display: grid; gap: 10px; align-content: start; overflow-y: auto; padding: 4px; }
+.talk p { max-width: 82%; padding: 12px 18px; border-radius: 22px 22px 22px 6px; background: #ffffff24; justify-self: start; overflow-wrap: anywhere; }
+.talk p.user { background: var(--sun); color: var(--sun-text); justify-self: end; border-radius: 22px 22px 6px 22px; }
+.talk p.error { background: #4a2028; color: #ffd9cc; }
+.conversation form { display: flex; gap: 8px; }
+textarea { flex: 1; resize: none; border-radius: 24px; field-sizing: content; max-height: 140px; }
+.conversation .row { justify-content: flex-start; }
+.ticket { display: flex; justify-content: space-between; align-items: center; gap: 16px; background: var(--cream); color: #22302f; border-radius: 22px; padding: 18px 20px; }
+.ticket b { display: block; font-size: 34px; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .ticket small { font-weight: 700; color: #7a531a; }
-.ticket.hold small { color: #9e3824; }
-.ticket button { background: #1e211c; color: var(--cream); font-weight: 600; }
-.emergency { margin-top: 28px; padding: 20px; border-radius: 20px; background: #521f17; }
-.emergency .choices { justify-content: start; margin-top: 14px; }
+.ticket.hold small { color: #a03a22; }
+.ticket button { background: #22302f; color: var(--cream); }
+.emergency { padding: 18px 20px; border-radius: 22px; background: #5a2430; }
+.emergency h2 { font-size: 20px; }
+.emergency .row { margin-top: 12px; }
 
-@media (prefers-reduced-motion: reduce) { .sun { transition: none; } }
+@media (max-height: 560px) { main { padding-block: 20px; } h1 { font-size: 32px; } }
+@media (prefers-reduced-motion: reduce) { .enter > * { animation-name: appear; } }
+
+/* First steps */
+.steps { display: flex; gap: 8px; }
+.steps i { width: 9px; height: 9px; border-radius: 99px; background: currentColor; opacity: 0.35; transition: width 0.4s, opacity 0.4s; }
+.steps i.now { width: 26px; opacity: 1; }
+.top { display: grid; justify-items: center; gap: clamp(16px, 4vh, 36px); }
+.on-light .top { color: #143b38; }
+.panel .chips { justify-content: center; }
+.panel .field { display: grid; gap: 6px; width: min(400px, 100%); text-align: start; font-weight: 700; }
+.panel .code { font-size: 30px; font-weight: 800; letter-spacing: 0.12em; text-align: center; min-height: 68px; border-radius: 22px; }
+.panel .switch { width: min(460px, 100%); display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 60px; padding: 12px 20px; border-radius: 22px; background: #ffffff1a; font-weight: 700; text-align: start; cursor: pointer; }
+.panel details { color: #d9e6df; max-width: 440px; }
+.panel summary { cursor: pointer; font-weight: 700; min-height: 32px; }

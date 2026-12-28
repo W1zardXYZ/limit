@@ -35,6 +35,9 @@ struct Status: Codable, Sendable {
         var holdUntil: Double?
         /// Minutes left in today's limit.
         var minutesLeft: Int?
+        var minutesToday = 0
+        /// Set for a while after time ran out: how many minutes it was.
+        var ended: Int?
     }
 
     var services: [Service]
@@ -42,9 +45,13 @@ struct Status: Codable, Sendable {
     var pauseSeconds: Int
     var gatekeeper: String
     var longestPass: Int
+    var ideas: [String]
+    var extraTimeNeedsGatekeeper: Bool
 }
 
-private struct VisitRequest: Codable { var service: String; var minutes: Int }
+private struct VisitRequest: Codable { var service: String; var minutes: Int; var reason: String? }
+private struct PairRequest: Codable { var code: String; var name: String }
+private struct PairReply: Codable { var key: String }
 private struct ServiceRequest: Codable { var service: String }
 private struct UsageRequest: Codable { var service: String; var seconds: Double }
 private struct EmergencyRequest: Codable { var minutes: Int }
@@ -58,16 +65,23 @@ private struct CheckInReply: Codable { var reply: String; var decision: Verdict.
 struct API: Sendable {
     var hub: Hub
     var devices: Devices
+    var pairing: Pairing
     var model: ModelSettings
     var modelKey: String?
 
     func router() -> Router<DeviceContext> {
         let router = Router(context: DeviceContext.self)
         router.get("health") { _, _ in "ok" }
+        router.post("pair") { request, _ in
+            let pair: PairRequest = try await body(request, limit: 1024)
+            guard let key = try await pairing.redeem(pair.code, for: pair.name) else { throw HTTPError(.unauthorized, message: "That code isn't right, or it has expired.") }
+            return try json(PairReply(key: key))
+        }
         let api = router.group("api").add(middleware: RequireKey(devices: devices))
 
         api.get("status") { _, _ in try await json(status()) }
         api.get("state") { _, context in try await json(hub.sync(SyncRequest(changes: []), by: context.device)) }
+        api.post("invite") { _, _ in try json(await pairing.invite()) }
         api.get("catalog") { _, _ in try json(AppCatalog.apps) }
         api.get("log") { request, _ in
             let count = request.uri.queryParameters.get("last", as: Int.self) ?? 100
@@ -79,7 +93,14 @@ struct API: Sendable {
             let visit: VisitRequest = try await body(request)
             let app = try await guarded(visit.service)
             guard case .pause = await hub.state.access(for: app.id, at: .now) else { throw HTTPError(.conflict, message: "\(app.name) can't be opened that way right now.") }
-            try await hub.update(by: context.device) { $0.visit(app.id, minutes: min(max(visit.minutes, 1), 240), at: .now) }
+            var longest = 240, reason: String?
+            if await hub.state.justEnded(app.id, at: .now) != nil {
+                if await hub.state.extraTimeNeedsGatekeeper == true { throw HTTPError(.conflict, message: "Ask \(await hub.state.gatekeeper.name) for more time.") }
+                reason = visit.reason?.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard reason?.isEmpty == false else { throw HTTPError(.badRequest, message: "Say what you need more time for.") }
+                longest = AppState.longestExtraTime
+            }
+            try await hub.update(by: context.device) { [longest, reason] in $0.visit(app.id, minutes: min(max(visit.minutes, 1), longest), reason: reason, at: .now) }
             return try await json(status())
         }
 
@@ -152,15 +173,18 @@ struct API: Sendable {
             case .closed(let reason): (service.access, service.reason) = (.closed, reason.boundary)
             }
             service.holdUntil = state.activeHold(for: app.id, at: now).map { milliseconds($0.end) }
+            service.ended = state.justEnded(app.id, at: now)?.minutes
+            if let today = Calendar.current.dateInterval(of: .day, for: now) { service.minutesToday = Int(state.usage(of: [app.id], in: today, now: now) / 60) }
             service.minutesLeft = state.timeLeft(for: app.id, at: now).map { Int($0 / 60) }
             return service
         }
-        return Status(services: services, video: state.video, pauseSeconds: state.pauseSeconds, gatekeeper: state.gatekeeper.name, longestPass: state.gatekeeper.longestPass)
+        return Status(services: services, video: state.video, pauseSeconds: state.pauseSeconds, gatekeeper: state.gatekeeper.name, longestPass: state.gatekeeper.longestPass,
+                      ideas: state.ideas ?? [], extraTimeNeedsGatekeeper: state.extraTimeNeedsGatekeeper ?? false)
     }
 }
 
-private func body<Value: Decodable>(_ request: Request) async throws -> Value {
-    let buffer = try await request.body.collect(upTo: 8 * 1024 * 1024)
+private func body<Value: Decodable>(_ request: Request, limit: Int = 8 * 1024 * 1024) async throws -> Value {
+    let buffer = try await request.body.collect(upTo: limit)
     do { return try JSONDecoder().decode(Value.self, from: Data(buffer.readableBytesView)) } catch { throw HTTPError(.badRequest, message: "That request couldn't be read.") }
 }
 

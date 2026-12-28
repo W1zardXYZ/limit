@@ -12,7 +12,6 @@ struct TodayView: View {
                 ScrollView { content(now: context.date).padding(.horizontal, 20).padding(.bottom, 32) }
             }
             .screenBackground()
-            .navigationTitle(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -26,13 +25,23 @@ struct TodayView: View {
 
     @ViewBuilder
     private func content(now: Date) -> some View {
-        let used = store.state.limitProgress(at: now)
+        let used = store.state.limitProgress(at: now), isUsedUp = used ?? 0 >= 1
         VStack(spacing: 20) {
-            HorizonDial(used: used).frame(height: 220).padding(.top, 8)
             VStack(spacing: 6) {
+                Text(now.formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.system(.headline, design: .rounded))
+                    .foregroundStyle(isUsedUp ? Color.cream : .hex(0x143B38)).accessibilityAddTraits(.isHeader)
+                Spacer()
                 Text(Format.duration(store.usage(on: Calendar.current.dateInterval(of: .day, for: now)!)))
-                    .font(.system(size: 56, design: .serif)).monospacedDigit()
-                Text(used.map { "\(Int($0 * 100))% of today's limits" } ?? "in guarded apps today").foregroundStyle(.secondary)
+                    .font(.system(size: 56, weight: .bold, design: .rounded)).monospacedDigit()
+                Text(used.map { "\(Int($0 * 100))% of today's limits" } ?? "in guarded apps today").foregroundStyle(.cream.opacity(0.85))
+            }
+            .foregroundStyle(.cream)
+            .frame(maxWidth: .infinity).frame(height: 370)
+            // The day's allowance as a sun: high with time left, below the hills once it is used up.
+            .background {
+                Scenery(time: isUsedUp ? .dusk : .day, rise: 1 - (used ?? 0.15))
+                    .mask(LinearGradient(stops: [.init(color: .black, location: 0.84), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                    .padding(.top, -200).padding(.horizontal, -20)
             }
             .accessibilityElement(children: .combine)
 
@@ -56,7 +65,7 @@ struct TodayView: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.subheadline.weight(.semibold))
-                Text(Format.timer(end.timeIntervalSince(now))).font(.system(.title, design: .serif)).monospacedDigit()
+                Text(Format.timer(end.timeIntervalSince(now))).font(.system(.title, design: .rounded, weight: .bold)).monospacedDigit()
             }
             Spacer()
             Button("End now", action: finish).buttonStyle(.bordered)
@@ -66,7 +75,7 @@ struct TodayView: View {
 
     private var firstSteps: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Draw your first line").font(.system(.title2, design: .serif))
+            Text("Draw your first line").font(.system(.title2, design: .rounded, weight: .bold))
             Text("Pick the apps that take more than you meant to give, and how much of the day they get.").foregroundStyle(.secondary)
             Button("Add a limit") { screen = .limits }.buttonStyle(PrimaryButtonStyle())
         }
@@ -110,7 +119,7 @@ struct TodayView: View {
         ]
         let quote = quotes[Calendar.current.ordinality(of: .day, in: .era, for: now)! % quotes.count]
         return VStack(alignment: .leading, spacing: 8) {
-            Text("“\(quote.0)”").font(.system(.title3, design: .serif))
+            Text("“\(quote.0)”").font(.system(.title3, design: .rounded, weight: .bold))
             Text(quote.1).font(.footnote).foregroundStyle(.secondary)
         }
         .card()
@@ -120,7 +129,7 @@ struct TodayView: View {
         let calendar = Calendar.current, count = store.state.streak(at: now)
         let days = (0..<7).reversed().map { calendar.date(byAdding: .day, value: -$0, to: calendar.startOfDay(for: now))! }
         return VStack(alignment: .leading, spacing: 12) {
-            Label("\(count)-day streak", systemImage: "flame.fill").font(.system(.title3, design: .serif)).labelStyle(.titleAndIcon)
+            Label("\(count)-day streak", systemImage: "flame.fill").font(.system(.title3, design: .rounded, weight: .bold)).labelStyle(.titleAndIcon)
             HStack(spacing: 6) {
                 ForEach(days, id: \.self) { day in
                     let kept = day >= calendar.startOfDay(for: store.state.firstUse) && store.state.keptBoundaries(on: day)
@@ -145,7 +154,7 @@ struct EmergencyPassView: View {
     var body: some View {
         VStack(spacing: 24) {
             VStack(spacing: 8) {
-                Text("Real emergency?").font(.system(.largeTitle, design: .serif))
+                Text("Real emergency?").font(.system(.largeTitle, design: .rounded, weight: .bold))
                 Text("Opens every app. No questions, but it ends your streak.").multilineTextAlignment(.center).foregroundStyle(.secondary)
             }
             Picker("Length", selection: $hours) {

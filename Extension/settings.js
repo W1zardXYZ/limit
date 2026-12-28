@@ -1,10 +1,12 @@
-import { ask, clock, make, send } from "./shared.js";
+import { ask, chip, clock, make, send } from "./shared.js";
+import { makeScene } from "./scene.js";
 
 const find = (selector) => document.querySelector(selector);
 const field = (name) => find(`[name="${name}"]`);
 const isPopup = chrome.extension.getViews({ type: "popup" }).includes(window);
 document.body.classList.toggle("popup", isPopup);
-let state, locked = [], catalog = [], status, editing;
+const scene = makeScene("dawn", find(".banner"));
+let state, locked = [], catalog = [], status, editing, connection;
 
 /// Runs an action and says so when it fails.
 async function attempt(work) {
@@ -18,10 +20,9 @@ async function attempt(work) {
 }
 
 async function load() {
-  const { connection } = await chrome.storage.local.get("connection");
-  find("#connect").hidden = Boolean(connection);
-  find("#connected").hidden = !connection;
-  if (!connection) return;
+  ({ connection } = await chrome.storage.local.get("connection"));
+  if (!connection) return welcome();
+  find("main").hidden = false;
   await attempt(async () => {
     if (!catalog.length) catalog = await send("catalog");
     ({ state, locked } = await send("state"));
@@ -29,6 +30,13 @@ async function load() {
     draw();
     if (!isPopup) drawLog(await send("log?last=100"));
   });
+}
+
+/// The first steps, or only the one about the server.
+function welcome(step = "") {
+  if (!isPopup) return location.assign(`welcome.html${step}`);
+  chrome.tabs.create({ url: `welcome.html${step}` });
+  close();
 }
 
 async function save(change) {
@@ -42,8 +50,11 @@ async function save(change) {
 
 function draw() {
   drawServices();
-  for (const name of ["hidesShorts", "hidesWhatDoesNotFit"]) field(name).checked = state.video[name];
-  field("longestMinutes").value = state.video.longestMinutes ?? "";
+  for (const name of switches) field(name).checked = Boolean(state.video[name]);
+  shortest.value = state.video.shortestSeconds == null ? null : state.video.shortestSeconds / 60;
+  longest.value = state.video.longestMinutes ?? null;
+  field("extraTimeNeedsGatekeeper").checked = Boolean(state.extraTimeNeedsGatekeeper);
+  find("#ideas").replaceChildren(...(state.ideas ?? []).map((idea) => make("button", { type: "button", className: "idea", ariaLabel: `Remove ${idea}`, onclick: () => save({ ideas: state.ideas.filter((entry) => entry !== idea) }) }, idea)));
   field("pauseSeconds").value = state.pauseSeconds;
   find("#rules").replaceChildren(...state.rules.map((rule) => make("li", {},
     make("div", {}, rule.apps.map((app) => app.name).join(", "), make("small", {}, describe(rule))),
@@ -57,7 +68,16 @@ function draw() {
   chrome.extension.isAllowedIncognitoAccess((allowed) => { find("#incognito").hidden = allowed; });
 }
 
+/// The banner shows how things stand: night while something is closed, day while something is open, dawn otherwise.
+function drawBanner() {
+  const is = (access) => status.services.some((service) => service.access === access), isTimed = status.services.some((service) => service.access === "open" && service.until > Date.now());
+  scene.time = is("closed") ? "night" : isTimed ? "day" : "dawn";
+  scene.rise(isTimed ? 1 : 0.4);
+  document.body.classList.toggle("on-light", !is("closed"));
+}
+
 function drawServices() {
+  drawBanner();
   find("#services").replaceChildren(...status.services.map((service) => {
     const left = service.until && service.until - Date.now();
     const text = service.access === "closed" ? "Closed" : service.access === "pause" ? "Pause first" : left ? `Open, ${clock(left)}` : "Open";
@@ -81,8 +101,6 @@ function describe({ kind, days }) {
 }
 
 // MARK: Rule editor
-
-const chip = (name, value, label, checked) => make("label", {}, make("input", { type: "checkbox", name, value, checked }), make("span", {}, label));
 
 function edit(rule) {
   editing = rule;
@@ -140,8 +158,49 @@ find("#rule").onsubmit = (event) => {
 
 // MARK: Settings
 
-for (const name of ["hidesShorts", "hidesWhatDoesNotFit"]) field(name).onchange = ({ target }) => save({ video: { ...state.video, [name]: target.checked } });
-field("longestMinutes").onchange = ({ target }) => save({ video: { ...state.video, longestMinutes: target.value ? Number(target.value) : undefined } });
+const switches = ["hidesShorts", "onlySubscriptions", "hidesWhatDoesNotFit"];
+for (const name of switches) field(name).onchange = ({ target }) => save({ video: { ...state.video, [name]: target.checked } });
+field("extraTimeNeedsGatekeeper").onchange = ({ target }) => save({ extraTimeNeedsGatekeeper: target.checked });
+
+/// A few common lengths, and a field for any other. Counts minutes, `null` is any length.
+function lengthField(id, minutes, none, changed) {
+  const select = make("select", { id }, make("option", { value: "" }, none), ...minutes.map((value) => make("option", { value }, value === 60 ? "1 hour" : `${value} min`)), make("option", { value: "own" }, "Other…"));
+  const input = make("input", { type: "number", min: 0.5, max: 600, step: 0.5, ariaLabel: "Minutes" }), own = make("span", { hidden: true }, input, "min");
+  select.onchange = () => {
+    own.hidden = select.value !== "own";
+    if (own.hidden) changed(select.value ? Number(select.value) : null); else { input.value = ""; input.focus(); }
+  };
+  input.onchange = () => { if (input.value && input.reportValidity()) changed(Number(input.value)); };
+  find(`#${id}-field`).append(own, select);
+  return {
+    set value(value) {
+      const isOwn = value != null && !minutes.includes(value);
+      // Not while the user is about to type one.
+      if (value == null && document.activeElement === input) return;
+      select.value = isOwn ? "own" : value ?? "";
+      own.hidden = !isOwn;
+      if (isOwn) input.value = value;
+    },
+  };
+}
+
+const saveLengths = (lengths) => attempt(async () => {
+  const video = { ...state.video, ...lengths };
+  if (video.shortestSeconds && video.longestMinutes && video.shortestSeconds >= video.longestMinutes * 60) {
+    draw();
+    throw new Error("The shortest length has to be below the longest, or no video would be left.");
+  }
+  await save({ video });
+});
+const shortest = lengthField("shortest", [1, 2, 3, 5, 10], "Any length", (minutes) => saveLengths({ shortestSeconds: minutes == null ? undefined : Math.round(minutes * 60) }));
+const longest = lengthField("longest", [10, 20, 30, 45, 60, 90], "Any length", (minutes) => saveLengths({ longestMinutes: minutes == null ? undefined : Math.max(1, Math.round(minutes)) }));
+
+find("#idea").onsubmit = (event) => {
+  event.preventDefault();
+  const { idea } = event.target.elements, text = idea.value.trim();
+  if (text && !state.ideas?.includes(text)) save({ ideas: [...(state.ideas ?? []), text] });
+  idea.value = "";
+};
 field("pauseSeconds").onchange = ({ target }) => save({ pauseSeconds: Number(target.value) });
 
 find("#focus").onsubmit = (event) => {
@@ -153,16 +212,23 @@ find("#focus").onsubmit = (event) => {
   save({ session: { running: { _0: { id: crypto.randomUUID(), plan, start: Date.now() / 1000 - 978307200, pausedTotal: 0, completed: false } } } });
 };
 
-find("#connection").onsubmit = (event) => {
-  event.preventDefault();
-  const { server, key } = event.target.elements;
-  attempt(async () => {
-    await ask("connect", { server: new URL(server.value).origin, key: key.value.trim() });
-    key.value = "";
-    await load();
-  });
-};
-find("#disconnect").onclick = () => { find("#connect").hidden = false; find("#connect").scrollIntoView(); };
+let invitation;
+find("#invite").onclick = () => attempt(async () => {
+  const { code, seconds } = await send("invite", {}), ends = Date.now() + seconds * 1000, box = find("#invitation");
+  const isLocal = /\/\/(127\.|localhost|\[::1\])/.test(connection.server);
+  box.querySelector("b").textContent = `${code.slice(0, 3)} ${code.slice(3)}`;
+  box.hidden = false;
+  clearInterval(invitation);
+  const tick = () => {
+    const isOver = ends <= Date.now();
+    box.querySelector("p").textContent = isOver ? "This code has expired."
+      : `Enter it on the new device with the address ${connection.server}. Works for ${clock(ends - Date.now())}.${isLocal ? " This address only works on this computer." : ""}`;
+    if (isOver) clearInterval(invitation);
+  };
+  tick();
+  invitation = setInterval(tick, 1000);
+});
+find("#change").onclick = () => welcome("#server");
 find("#open").onclick = () => chrome.runtime.openOptionsPage();
 setInterval(() => { if (status) drawServices(); }, 1000);
 load();

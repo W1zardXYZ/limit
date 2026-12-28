@@ -3,6 +3,8 @@ import { isOpen, networkRules, serviceFor } from "./sites.js";
 // Kept in storage, because the browser stops this script whenever it is idle.
 //   connection: { server, key }, status: the server's last answer, offline: why it can't be reached
 const stored = (...keys) => chrome.storage.local.get(keys);
+// Private windows run their own copy of this script, but share the storage.
+const seenKey = chrome.extension?.inIncognitoContext ? "seenPrivately" : "seen";
 
 async function request(path, body) {
   const { connection } = await stored("connection");
@@ -51,13 +53,25 @@ async function enforce(status) {
   for (const tab of await chrome.tabs.query({})) await check(tab, status);
 }
 
-/// Sends a tab to the pause screen if its site isn't open. Catches what the network rules can't see,
-/// such as pages from the browser's cache.
-async function check(tab, status) {
+/// Puts Limit in front of a tab whose site isn't open. A page that is already there gets covered and stays as it was.
+/// One that is just loading, which the network rules can miss when it comes from the browser's cache, makes way for the pause screen.
+async function check(tab, status, isLoading = false) {
   const service = serviceFor(tab.url, status.services);
   if (!service || isOpen(service)) return;
   if (service.id === "youtube" && await finishesSoon(tab.id, service)) return;
-  await chrome.tabs.update(tab.id, { url: chrome.runtime.getURL(`gate.html?service=${service.id}`) + "#" + tab.url }).catch(() => {});
+  // The browser has put this one to sleep. Waking it goes through the network rules.
+  if (tab.discarded) return;
+  if (!isLoading && await cover(tab.id, service)) return;
+  await replace(tab, service);
+}
+
+const replace = (tab, service) => chrome.tabs.update(tab.id, { url: chrome.runtime.getURL(`gate.html?service=${service.id}`) + "#" + tab.url }).catch(() => {});
+
+async function cover(tabId, service) {
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ["cover.js"], injectImmediately: true });
+    return await chrome.tabs.sendMessage(tabId, { type: "cover", service: service.id }, { frameId: 0 }) === true;
+  } catch { return false; }
 }
 
 /// A video that fitted when it started may run up to two minutes over, for a short break in between.
@@ -76,9 +90,11 @@ let counting = Promise.resolve();
 const countUsage = () => (counting = counting.then(countStep).catch(() => {}));
 
 async function countStep() {
-  const { status, seen } = await stored("status", "seen");
+  const { status, [seenKey]: seen } = await stored("status", seenKey);
   const now = Date.now(), current = status && await siteInUse(status, seen?.service);
-  await chrome.storage.local.set({ seen: current ? { service: current.id, at: now } : null });
+  // Covered pages stay open, so only an open site keeps counting. A video that runs over still plays.
+  const goesOn = current && (isOpen(current) || (await chrome.tabs.query({ audible: true })).some((tab) => serviceFor(tab.url, [current])));
+  await chrome.storage.local.set({ [seenKey]: goesOn ? { service: current.id, at: now } : null });
   if (!current || seen?.service !== current.id) return;
   const seconds = Math.min((now - seen.at) / 1000, 60);
   if (seconds > 1) await adopt(await request("usage", { service: current.id, seconds })).catch(() => {});
@@ -99,7 +115,7 @@ async function siteInUse(status, before) {
 
 chrome.alarms.create("tick", { periodInMinutes: 0.5 });
 chrome.runtime.onInstalled.addListener(({ reason }) => {
-  if (reason === "install") chrome.runtime.openOptionsPage();
+  if (reason === "install") chrome.tabs.create({ url: "welcome.html" });
   refresh();
 });
 chrome.runtime.onStartup.addListener(refresh);
@@ -112,7 +128,7 @@ chrome.webNavigation.onCommitted.addListener(async ({ frameId, tabId, url }) => 
   if (frameId !== 0) return;
   const { status } = await stored("status");
   if (!status) return;
-  await check({ id: tabId, url }, status);
+  await check({ id: tabId, url }, status, true);
   if (serviceFor(url, status.services)) await countUsage();
 });
 
@@ -129,8 +145,10 @@ const answers = {
     else if (body) await refresh();
     return answer;
   },
-  connect: async ({ server, key }) => {
+  /// A six-digit code is exchanged for a key first.
+  connect: async ({ server, key, name }) => {
     const before = await stored("connection");
+    if (/^\d{3}\s?\d{3}$/.test(key)) key = await pair(server, key, name);
     await chrome.storage.local.set({ connection: { server, key } });
     try {
       await adopt(await request("status"));
@@ -139,11 +157,36 @@ const answers = {
       throw error;
     }
   },
+  /// Whether a Limit server answers there.
+  find: async ({ server }) => fetch(`${server}/health`, { signal: AbortSignal.timeout(2_500) }).then(async (response) => response.ok && (await response.text()) === "ok").catch(() => false),
+  closeTab: async (_, tab) => {
+    // Closing the only tab would close the window.
+    if ((await chrome.tabs.query({ windowId: tab.windowId })).length === 1) await chrome.tabs.create({ windowId: tab.windowId });
+    await chrome.tabs.remove(tab.id);
+  },
 };
 
+async function pair(server, code, name) {
+  let response;
+  try {
+    response = await fetch(`${server}/pair`, { method: "POST", body: JSON.stringify({ code, name }), signal: AbortSignal.timeout(8_000) });
+  } catch { throw Object.assign(new Error("Can't reach your Limit server."), { offline: true }); }
+  const answer = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(response.status === 404 ? "This server is too old for codes. Update it, or use a device key." : answer.error?.message ?? `The server answered with error ${response.status}.`);
+  return answer.key;
+}
+
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  // The page didn't let Limit's screen in.
+  if (message.type === "coverFailed" && sender.tab && sender.frameId === 0) {
+    stored("status").then(({ status }) => {
+      const service = status && serviceFor(sender.tab.url, status.services);
+      if (service && !isOpen(service)) replace(sender.tab, service);
+    });
+    return false;
+  }
   // Web pages' content scripts read storage. Only Limit's own pages may ask for more.
   if (!answers[message.type] || !sender.url?.startsWith(chrome.runtime.getURL(""))) return false;
-  answers[message.type](message).then((value) => reply({ value }), (error) => reply({ error: error.message, offline: error.offline }));
+  answers[message.type](message, sender.tab).then((value) => reply({ value }), (error) => reply({ error: error.message, offline: error.offline }));
   return true;
 });

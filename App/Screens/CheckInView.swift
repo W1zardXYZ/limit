@@ -86,7 +86,6 @@ private struct ConversationView: View {
     @FocusState private var isWriting: Bool
 
     private var isHeld: Bool { if case .hold = conversation.offer { true } else { false } }
-    private var mood: Color { isHeld ? .coral : .sage }
 
     var body: some View {
         NavigationStack {
@@ -107,11 +106,7 @@ private struct ConversationView: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
-            .background(alignment: .top) {
-                LinearGradient(colors: [mood.opacity(0.28), .clear], startPoint: .top, endPoint: .bottom).frame(height: 320).ignoresSafeArea()
-                    .animation(.smooth(duration: 0.8), value: isHeld)
-            }
-            .background(Color.ink.ignoresSafeArea())
+            .background(Scenery(time: .night, rise: 1))
             .safeAreaInset(edge: .bottom) { if pass == nil, !isHeld { composer } }
             .navigationTitle(store.state.gatekeeper.name)
             .navigationSubtitle(conversation.app.map { "Check-in for \($0.name)" } ?? "Chat")
@@ -153,9 +148,9 @@ private struct ConversationView: View {
                         Spacer()
                         Image(systemName: "lock.fill").font(.caption).foregroundStyle(Color(red: 0.62, green: 0.22, blue: 0.14))
                     }
-                    Text("Not right now").font(.system(.title, design: .serif))
+                    Text("Not right now").font(.system(.title, design: .rounded, weight: .bold))
                     HStack {
-                        Text(Format.timer(end.timeIntervalSince(context.date))).font(.system(.title2, design: .serif)).monospacedDigit()
+                        Text(Format.timer(end.timeIntervalSince(context.date))).font(.system(.title2, design: .rounded, weight: .bold)).monospacedDigit()
                         Spacer()
                         Button("Done") { dismiss() }.font(.headline).foregroundStyle(.cream)
                             .padding(.horizontal, 20).frame(minHeight: 44).background(Color.ticketInk, in: .capsule)

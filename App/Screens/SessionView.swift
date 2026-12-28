@@ -17,15 +17,15 @@ private struct RunningSession: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let now = context.date, phase = session.phase(at: now)
             ZStack {
-                Landscape(progress: min(1, session.elapsed(at: now) / session.plan.totalLength))
+                Scenery(time: .dawn, rise: min(1, session.elapsed(at: now) / session.plan.totalLength))
                 VStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(session.plan.name).font(.system(.title, design: .serif))
+                        Text(session.plan.name).font(.system(.title, design: .rounded, weight: .bold))
                         Text(subtitle(phase)).font(.subheadline)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Spacer()
-                    Text(Format.timer(phase?.remaining ?? 0)).font(.system(size: 76, design: .serif)).monospacedDigit()
+                    Text(Format.timer(phase?.remaining ?? 0)).font(.system(size: 76, weight: .bold, design: .rounded)).monospacedDigit()
                     Text(session.pausedAt != nil ? "Paused, apps stay closed" : "ends at \(session.plannedEnd(at: now).formatted(date: .omitted, time: .shortened))").font(.subheadline)
                     Spacer()
                     Spacer()
@@ -48,7 +48,7 @@ private struct RunningSession: View {
     }
 
     private func subtitle(_ phase: FocusSession.Phase?) -> String {
-        guard session.plan.isPomodoro, let phase else { return "\(session.plan.appIDs.count) apps closed" }
+        guard session.plan.isPomodoro, let phase else { return session.plan.appIDs.count == 1 ? "1 app closed" : "\(session.plan.appIDs.count) apps closed" }
         return phase.isBreak ? "Break, apps are open" : "Round \(phase.index / 2 + 1) of \(session.plan.rounds)"
     }
 }

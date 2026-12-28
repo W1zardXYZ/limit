@@ -5,16 +5,17 @@
   "description": "A pause before distracting sites, and YouTube without Shorts or videos that don't fit your time.",
   "minimum_chrome_version": "120",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "incognito": "split",
   "action": { "default_popup": "settings.html", "default_title": "Limit" },
   "options_ui": { "page": "settings.html", "open_in_tab": true },
   "background": { "service_worker": "background.js", "type": "module" },
-  "permissions": ["alarms", "declarativeNetRequestWithHostAccess", "idle", "storage", "tabs", "webNavigation"],
+  "permissions": ["alarms", "declarativeNetRequestWithHostAccess", "idle", "scripting", "storage", "tabs", "webNavigation"],
   "host_permissions": ["<all_urls>"],
   "content_scripts": [
     {
       "matches": ["*://*.youtube.com/*"],
       "exclude_matches": ["*://music.youtube.com/*", "*://accounts.youtube.com/*", "*://studio.youtube.com/*"],
-      "js": ["youtube.js"],
+      "js": ["cover.js", "videos.js", "youtube.js"],
       "css": ["youtube.css"],
       "run_at": "document_start"
     }

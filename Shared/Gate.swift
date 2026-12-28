@@ -70,6 +70,18 @@ extension AppState {
         visits.filter { $0.appID == appID && $0.start <= now && now < $0.end }.max { $0.end < $1.end }
     }
 
+    /// Time that ran out moments ago, unless the user stopped early. Wanting more right after it takes a reason, not another breath.
+    func justEnded(_ appID: String, at now: Date) -> (minutes: Int, end: Date)? {
+        guard activeVisit(for: appID, at: now) == nil, activePass(for: appID, at: now) == nil else { return nil }
+        let spans = visits.filter { $0.appID == appID }.map { ($0.start, $0.end, $0.minutes) } + passes.filter { $0.appID == appID }.map { ($0.start, $0.end, $0.minutes) }
+        guard case let (start, end, minutes?)? = spans.filter({ $0.1 <= now }).max(by: { $0.1 < $1.1 }),
+              now < end + Self.extraTimeWindow, end >= start + Double(minutes) * 60 - 1 else { return nil }
+        return (minutes, end)
+    }
+
+    static let extraTimeWindow: TimeInterval = 15 * 60
+    static let longestExtraTime = 15
+
     /// What today's limits still allow. `nil` without a limit.
     func timeLeft(for appID: String, at now: Date, calendar: Calendar = .current) -> TimeInterval? {
         rules.compactMap { rule -> TimeInterval? in
@@ -174,13 +186,13 @@ extension AppState {
         }
     }
 
-    mutating func visit(_ appID: String, minutes: Int, at now: Date) {
+    mutating func visit(_ appID: String, minutes: Int, reason: String? = nil, at now: Date) {
         visits.removeAll { $0.end <= now - 86400 }
-        visits.append(Visit(appID: appID, start: now, end: now + Double(minutes) * 60))
+        visits.append(Visit(appID: appID, start: now, end: now + Double(minutes) * 60, minutes: minutes, reason: reason.map { String($0.prefix(140)) }))
     }
 
     mutating func grantPass(_ app: GuardedApp, minutes: Int, reason: String, at now: Date) {
-        passes.append(Pass(appID: app.id, start: now, end: now + Double(minutes) * 60))
+        passes.append(Pass(appID: app.id, start: now, end: now + Double(minutes) * 60, minutes: minutes))
         checkIns.append(CheckIn(date: now, appName: app.name, reason: String(reason.prefix(140)), outcome: .pass(minutes: minutes)))
     }
 

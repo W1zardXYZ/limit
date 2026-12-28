@@ -1,18 +1,19 @@
 # Limit
 
-Puts a pause between you and distracting apps and sites, on iPhone, iPad and Mac. An open app makes you breathe first and choose how long. A closed one (schedule, used-up limit, focus session) makes you tell your Gatekeeper why; it grants a short Pass or asks you to hold. Inspired by the feature set of Threshold, with its own name, code and artwork, and no hosted AI, account or subscription.
+Puts a pause between you and distracting apps and sites, on iPhone, iPad and Mac. An open app makes you breathe first and choose how long. When that time is over, a sunset slowly covers the page and suggests something else to do. A closed one (schedule, used-up limit, focus session) makes you tell your Gatekeeper why; it grants a short Pass or asks you to hold. Inspired by the feature set of Threshold, with its own name, code and artwork, and no hosted AI, account or subscription.
 
 ## Start it on the Mac
 
 ```
 swift build -c release
-.build/release/limit-server add Dia     # prints this device's key, once
 .build/release/limit-server             # http://127.0.0.1:8430
 ```
 
-Then in Dia: open `dia://extensions`, turn on Developer mode, "Load unpacked", choose the `Extension` folder, and enter address and key. Do this in every Dia profile, and turn on "Allow in Incognito" there, or that window is a way around it. The same works in Chrome.
+The first time, it shows a six-digit code. Then in Dia: open `dia://extensions`, turn on Developer mode, "Load unpacked", choose the `Extension` folder. A welcome page asks for the code and sets up the rest. The same works in Chrome.
 
-Other commands: `limit-server devices`, `limit-server remove <device>`.
+Every further browser profile, phone or tablet: "Add a device" in the settings of one that is connected shows a new code, valid for 10 minutes. Do this in every Dia profile, and turn on "Allow in Incognito" there, or that window is a way around it.
+
+Other commands: `limit-server add <device>` (prints a key instead of using a code), `limit-server devices`, `limit-server remove <device>`.
 
 | Variable | Default |
 | --- | --- |
@@ -29,6 +30,10 @@ On the iPhone, choose under Gatekeeper, AI model: Apple's on-device model, or yo
 - Rules, passes, chosen time and time used are the same everywhere. The model choice stays on each device.
 - A rule that is closing something right now can't be changed on any device.
 - Without the server the browser keeps guarded sites closed, and the iPhone goes by what it last knew.
+
+## Artwork and font
+
+The landscape is drawn in code: `Extension/scene.*` and `App/Components/Scenery.swift`. The extension uses [Nunito](https://github.com/googlefonts/nunito) (SIL Open Font License, `Extension/Nunito-OFL.txt`), the apps use Apple's rounded system font.
 
 ## Schemes
 

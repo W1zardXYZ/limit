@@ -34,6 +34,6 @@ struct SetupView: View {
     }
 
     private func step(_ number: Int, _ text: String) -> some View {
-        Label { Text(text) } icon: { Text("\(number)").font(.system(.title3, design: .serif)).foregroundStyle(.sage) }
+        Label { Text(text) } icon: { Text("\(number)").font(.system(.title3, design: .rounded, weight: .bold)).foregroundStyle(.sage) }
     }
 }

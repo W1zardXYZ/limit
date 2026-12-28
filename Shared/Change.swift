@@ -37,6 +37,8 @@ struct Change: Codable, Equatable, Sendable {
     var gatekeeper: GatekeeperProfile?
     var pauseSeconds: Int?
     var video: VideoSettings?
+    var ideas: [String]?
+    var extraTimeNeedsGatekeeper: Bool?
 
     /// `nil` when nothing changed that other devices need. The model choice stays on each device.
     init?(from old: AppState, to new: AppState) {
@@ -52,6 +54,8 @@ struct Change: Codable, Equatable, Sendable {
         if old.gatekeeper != new.gatekeeper { gatekeeper = new.gatekeeper }
         if old.pauseSeconds != new.pauseSeconds { pauseSeconds = new.pauseSeconds }
         if old.video != new.video { video = new.video }
+        if old.ideas != new.ideas { ideas = new.ideas ?? [] }
+        if old.extraTimeNeedsGatekeeper != new.extraTimeNeedsGatekeeper { extraTimeNeedsGatekeeper = new.extraTimeNeedsGatekeeper ?? false }
         if self == Change() { return nil }
     }
 
@@ -71,6 +75,7 @@ struct Change: Codable, Equatable, Sendable {
     var listsOnly: Change {
         var copy = self
         (copy.session, copy.gatekeeper, copy.pauseSeconds, copy.video) = (nil, nil, nil, nil)
+        (copy.ideas, copy.extraTimeNeedsGatekeeper) = (nil, nil)
         return copy
     }
 }
@@ -93,6 +98,10 @@ extension AppState {
         if let edited = change.gatekeeper { gatekeeper = edited }
         if let edited = change.pauseSeconds { pauseSeconds = min(120, max(0, edited)) }
         if let edited = change.video { video = edited }
+        if let edited = change.ideas {
+            ideas = Array(edited.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)) }.filter { !$0.isEmpty }.prefix(12))
+        }
+        if let edited = change.extraTimeNeedsGatekeeper { extraTimeNeedsGatekeeper = edited }
     }
 }
 

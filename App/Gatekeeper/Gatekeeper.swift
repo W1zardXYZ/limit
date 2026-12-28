@@ -11,8 +11,9 @@ struct Gatekeeper: Sendable {
     func checkIn(_ app: GuardedApp, reason: BlockReason?, messages: [ChatMessage], state: AppState, now: Date) async throws -> Verdict {
         let today = state.checkIns.filter { Calendar.current.isDate($0.date, inSameDayAs: now) }
         let holds = today.count { $0.outcome == .hold }
+        let pause = state.justEnded(app.id, at: now).map { "the \($0.minutes) minutes they gave themselves are over, and they want more" } ?? "they asked for a pause before it"
         return try await verdict(
-            instructions: Prompt.checkIn(profile: profile, appName: app.name, boundary: reason?.boundary ?? "they asked for a pause before it",
+            instructions: Prompt.checkIn(profile: profile, appName: app.name, boundary: reason?.boundary ?? pause,
                                          passesToday: today.count - holds, holdsToday: holds, messages: messages, now: now),
             messages: messages)
     }

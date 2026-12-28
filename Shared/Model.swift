@@ -53,6 +53,8 @@ struct Pass: Codable, Hashable, Identifiable, Sendable {
     var appID: String?
     var start: Date
     var end: Date
+    /// What was granted. `end` moves when the user stops early.
+    var minutes: Int?
     var isEmergency: Bool { appID == nil }
 }
 
@@ -62,6 +64,10 @@ struct Visit: Codable, Hashable, Identifiable, Sendable {
     var appID: String
     var start: Date
     var end: Date
+    /// What was chosen. `end` moves when the user stops early.
+    var minutes: Int?
+    /// Given when the time before it had just run out.
+    var reason: String?
 }
 
 struct Hold: Codable, Hashable, Identifiable, Sendable {
@@ -192,6 +198,10 @@ struct VideoSettings: Codable, Hashable, Sendable {
     var hidesWhatDoesNotFit = true
     /// Longer videos are never shown.
     var longestMinutes: Int?
+    /// Shorter videos are never shown. Catches Shorts in landscape.
+    var shortestSeconds: Int?
+    /// Optional, like everything added later, so files and devices from before still work.
+    var onlySubscriptions: Bool?
 }
 
 struct AppState: Codable, Sendable {
@@ -210,4 +220,8 @@ struct AppState: Codable, Sendable {
     /// Length of the breathing pause. 0 turns it off.
     var pauseSeconds = 10
     var video = VideoSettings()
+    /// What the user would rather do. Suggested when time is up.
+    var ideas: [String]?
+    /// Whether more time right after a visit needs the Gatekeeper, or just a reason.
+    var extraTimeNeedsGatekeeper: Bool?
 }

@@ -15,7 +15,7 @@ struct GatekeeperView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Your Gatekeeper").font(.footnote).foregroundStyle(.secondary)
-                            Text(profile.name).font(.system(.title2, design: .serif))
+                            Text(profile.name).font(.system(.title2, design: .rounded, weight: .bold))
                         }
                         Spacer()
                         Button("Rename") { newName = profile.name; renames = true }.font(.subheadline.weight(.medium))

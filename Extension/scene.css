@@ -1,0 +1,79 @@
+/* One landscape, four times of day. Colors are registered so that the sky can fade from one to the next. */
+@property --sky-1 { syntax: "<color>"; inherits: true; initial-value: #0f1c3a; }
+@property --sky-2 { syntax: "<color>"; inherits: true; initial-value: #274468; }
+@property --sky-3 { syntax: "<color>"; inherits: true; initial-value: #5a86a0; }
+@property --hill-1 { syntax: "<color>"; inherits: true; initial-value: #35586c; }
+@property --hill-2 { syntax: "<color>"; inherits: true; initial-value: #20414f; }
+@property --hill-3 { syntax: "<color>"; inherits: true; initial-value: #112a33; }
+@property --orb { syntax: "<color>"; inherits: true; initial-value: #fbf3e2; }
+@property --cloud { syntax: "<color>"; inherits: true; initial-value: #ffffff1c; }
+@property --veil { syntax: "<percentage>"; inherits: false; initial-value: 130%; }
+
+.scene {
+  --u: 1vh;
+  position: fixed; inset: 0; overflow: hidden; z-index: -1;
+  transition: --sky-1 1.2s, --sky-2 1.2s, --sky-3 1.2s, --hill-1 1.2s, --hill-2 1.2s, --hill-3 1.2s, --orb 1.2s, --cloud 1.2s;
+}
+.scene[data-time="dawn"] { --sky-1: #8ccbd2; --sky-2: #f9dca5; --sky-3: #ffb27d; --hill-1: #8dbf98; --hill-2: #4b8f78; --hill-3: #1f5a52; --orb: #ffd15c; --cloud: #ffffffb0; }
+.scene[data-time="day"] { --sky-1: #4fb0d8; --sky-2: #9bd9e4; --sky-3: #e2f4e2; --hill-1: #a5d39a; --hill-2: #58a582; --hill-3: #1f6a5c; --orb: #ffd15c; --cloud: #ffffffd0; }
+.scene[data-time="dusk"] { --sky-1: #2a2f63; --sky-2: #a9527c; --sky-3: #ff9c64; --hill-1: #7b4a72; --hill-2: #41385f; --hill-3: #1c2443; --orb: #ff7f4d; --cloud: #ffc2a05c; }
+
+.sky, .stars { position: absolute; inset: 0; }
+.sky { background: linear-gradient(var(--sky-1), var(--sky-2) 48%, var(--sky-3) 78%); }
+.stars { height: 60%; width: 100%; opacity: 0; transition: opacity 1.2s; }
+.stars circle { fill: #fff; animation: twinkle 4s ease-in-out infinite alternate; }
+[data-time="night"] .stars { opacity: 1; }
+[data-time="dusk"] .stars { opacity: 0.55; }
+
+.cloud { position: absolute; overflow: visible; width: clamp(180px, 24vw, 380px); fill: var(--cloud); animation: drift 26s ease-in-out infinite alternate; }
+.cloud:nth-of-type(1) { left: -4%; top: 36%; }
+.cloud:nth-of-type(2) { right: 3%; top: 26%; width: clamp(140px, 17vw, 270px); animation-duration: 34s; animation-direction: alternate-reverse; }
+.cloud:nth-of-type(3) { right: -7%; top: 49%; animation-duration: 40s; }
+
+/* The sun. `--rise` is 0 at the horizon and 1 high above it. */
+.orb { --size: min(calc(38 * var(--u)), 58vw); position: absolute; left: 50%; bottom: calc(30 * var(--u)); width: var(--size); height: var(--size); margin-left: calc(var(--size) / -2); display: grid; place-items: center; border-radius: 50%;
+  background: radial-gradient(circle at 36% 30%, color-mix(in oklab, var(--orb), white 38%), var(--orb) 58%);
+  transform: translateY(calc((1 - var(--rise, 0.5)) * 68%)) scale(calc(0.74 + var(--rise, 0.5) * 0.26)); transition: transform var(--pace, 2.4s) cubic-bezier(0.45, 0.05, 0.4, 1); }
+.orb::before, .orb::after { content: ""; position: absolute; inset: -22%; border-radius: 50%; background: color-mix(in oklab, var(--orb), transparent 72%); z-index: -1; transform: scale(calc(0.86 + var(--rise, 0.5) * 0.24)); transition: transform var(--pace, 2.4s) cubic-bezier(0.45, 0.05, 0.4, 1); }
+.orb::after { inset: -48%; background: color-mix(in oklab, var(--orb), transparent 86%); transition-delay: 0.15s; }
+.orb b { font-size: calc(var(--size) * 0.3); font-weight: 800; color: #5b3d06; font-variant-numeric: tabular-nums; transition: opacity 0.6s; }
+
+.hill { position: absolute; left: -6vw; bottom: 0; width: 112vw; }
+.hill:nth-of-type(1) { height: calc(44 * var(--u)); fill: var(--hill-1); }
+.hill:nth-of-type(2) { height: calc(38 * var(--u)); fill: var(--hill-2); }
+.hill:nth-of-type(3) { height: calc(32 * var(--u)); fill: var(--hill-3); }
+.hills { position: absolute; inset: 0; transition: transform 2.4s cubic-bezier(0.4, 0, 0.2, 1); }
+
+/* Ground under the hills for when they come closer. */
+.hills::after { content: ""; position: absolute; inset: 99.5% 0 auto; height: 60%; background: var(--hill-3); }
+/* Closer: more room for answers. */
+.scene.near .hills { transform: translateY(calc(-24 * var(--u))); }
+.scene.near .orb { --size: min(calc(26 * var(--u)), 40vw); bottom: calc(58 * var(--u)); }
+/* While talking, the landscape steps back. */
+.scene.far .hills { transform: translateY(calc(20 * var(--u))); }
+.scene.far .orb { --size: min(calc(17 * var(--u)), 26vw); left: 84%; bottom: calc(68 * var(--u)); }
+
+/* The evening comes down over the page, the hills come up to meet it. */
+.arriving { mask-image: linear-gradient(#000 calc(var(--veil) - 30%), transparent var(--veil)); animation: nightfall 4.2s cubic-bezier(0.5, 0, 0.4, 1) both; }
+.arriving .orb { animation: set 5s cubic-bezier(0.35, 0, 0.3, 1) both; }
+.arriving .hill { animation: rise 3s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.arriving .hill:nth-of-type(1) { animation-delay: 1.5s; }
+.arriving .hill:nth-of-type(2) { animation-delay: 1.8s; }
+.arriving .hill:nth-of-type(3) { animation-delay: 2.1s; }
+.arriving.quick, .arriving.quick * { animation-duration: 0.7s !important; animation-delay: 0s !important; }
+.lifting { animation: lift 0.9s ease-in both; mask-image: linear-gradient(#000 calc(var(--veil) - 30%), transparent var(--veil)); }
+
+@keyframes nightfall { from { --veil: 0%; } to { --veil: 130%; } }
+@keyframes lift { from { --veil: 130%; } to { --veil: 0%; } }
+@keyframes set { from { transform: translateY(calc(-90 * var(--u))) scale(0.8); } }
+@keyframes rise { from { transform: translateY(105%); } }
+@keyframes drift { from { translate: -3vw 0; } to { translate: 5vw 0; } }
+@keyframes twinkle { from { opacity: 0.25; } to { opacity: 0.95; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .scene *, .scene *::before, .scene *::after { animation: none !important; transition-property: opacity !important; }
+  .orb { --rise: 0.6 !important; }
+  .arriving, .lifting { mask-image: none; animation: appear 0.5s both; }
+  .lifting { animation-direction: reverse; }
+}
+@keyframes appear { from { opacity: 0; } }

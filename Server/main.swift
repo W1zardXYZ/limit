@@ -21,7 +21,9 @@ do {
         if let address = environment["LIMIT_MODEL_URL"], !address.isEmpty {
             (model.source, model.address, model.model) = (.server, address, environment["LIMIT_MODEL"] ?? "")
         }
-        let api = API(hub: try Hub(folder: folder), devices: devices, model: model, modelKey: environment["LIMIT_MODEL_KEY"])
+        let pairing = Pairing(devices: devices)
+        try await pairing.inviteFirstDevice()
+        let api = API(hub: try Hub(folder: folder), devices: devices, pairing: pairing, model: model, modelKey: environment["LIMIT_MODEL_KEY"])
         // Only this machine unless told otherwise. The container sets 0.0.0.0.
         let address = BindAddress.hostname(environment["LIMIT_HOST"] ?? "127.0.0.1", port: environment["LIMIT_PORT"].flatMap(Int.init) ?? 8430)
         try await Application(router: api.router(), configuration: .init(address: address, serverName: "limit")).runService()

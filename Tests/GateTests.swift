@@ -170,4 +170,36 @@ struct GateTests {
         #expect(Storage.loadOrStartFresh(from: url).rules.isEmpty)
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).contains { $0.contains("unreadable") })
     }
+
+    @Test func timeThatRanOutIsRemembered() {
+        var state = state(.pause)
+        state.visit("instagram", minutes: 10, at: at(9))
+        #expect(state.justEnded("instagram", at: at(9, 5)) == nil, "still running")
+        #expect(state.justEnded("instagram", at: at(9, 12))?.minutes == 10)
+        #expect(state.justEnded("tiktok", at: at(9, 12)) == nil)
+        #expect(state.justEnded("instagram", at: at(9, 25)) == nil, "a while later it's an ordinary pause again")
+        state.visits[0].end = at(9, 4)
+        #expect(state.justEnded("instagram", at: at(9, 5)) == nil, "stopped early by choice")
+    }
+
+    @Test func aPassThatRanOutCounts() {
+        var state = state(.pause)
+        state.grantPass(instagram, minutes: 5, reason: "", at: at(9))
+        #expect(state.justEnded("instagram", at: at(9, 6))?.minutes == 5)
+    }
+
+    @Test func filesFromBeforeStillOpen() throws {
+        var state = state(.pause)
+        state.visits = [Visit(appID: "instagram", start: at(9), end: at(9, 10))]
+        let old = try JSONEncoder().encode(state), text = String(decoding: old, as: UTF8.self)
+        for key in ["ideas", "extraTimeNeedsGatekeeper", "shortestSeconds", "onlySubscriptions", "minutes\":null"] { #expect(!text.contains(key)) }
+        #expect(try JSONDecoder().decode(AppState.self, from: old).video == VideoSettings())
+    }
+
+    @Test func ideasAreTidied() {
+        var state = AppState(), next = AppState()
+        next.ideas = ["  Walk ", "", String(repeating: "x", count: 90)]
+        state.apply(Change(from: state, to: next)!)
+        #expect(state.ideas == ["Walk", String(repeating: "x", count: 40)])
+    }
 }

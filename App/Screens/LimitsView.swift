@@ -18,6 +18,7 @@ struct LimitsView: View {
                     section("Pause only", rules: store.state.rules.filter { $0.kind == .pause }, add: "New pause", template: Rule(kind: .pause))
                         .padding(.top, 16)
                     pauseLength
+                    timeIsUp
                 }
                 .padding(.horizontal, 20).padding(.bottom, 32)
             }
@@ -40,6 +41,19 @@ struct LimitsView: View {
         .card()
     }
 
+    private var timeIsUp: some View {
+        NavigationLink { TimeIsUpView() } label: {
+            HStack {
+                Text("When time is up")
+                Spacer()
+                Text(store.state.extraTimeNeedsGatekeeper == true ? "Ask the Gatekeeper" : "Ask me why").foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
+            }
+            .card().contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
     private func section(_ title: String, rules: [Rule], add: String, template: Rule) -> some View {
         VStack(spacing: 8) {
             SectionLabel(text: title)
@@ -59,6 +73,37 @@ struct LimitsView: View {
     }
 }
 
+private struct TimeIsUpView: View {
+    @Environment(AppStore.self) private var store
+    @State private var idea = ""
+
+    var body: some View {
+        List {
+            Group {
+                Section {
+                    Toggle("Ask the Gatekeeper for more time", isOn: .init(get: { store.state.extraTimeNeedsGatekeeper ?? false }, set: { isOn in store.update { $0.extraTimeNeedsGatekeeper = isOn } }))
+                } footer: { Text("Off: say what for, then take up to \(AppState.longestExtraTime) more minutes.") }
+                Section {
+                    ForEach(store.state.ideas ?? [], id: \.self) { Text($0) }
+                        .onDelete { offsets in store.update { $0.ideas?.remove(atOffsets: offsets) } }
+                    HStack {
+                        TextField("Go for a walk", text: $idea)
+                        Button("Add") {
+                            let text = String(idea.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+                            if store.state.ideas?.contains(text) != true { store.update { $0.ideas = ($0.ideas ?? []) + [text] } }
+                            idea = ""
+                        }
+                        .disabled(idea.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                } header: { Text("Things I'd rather do") } footer: { Text("Suggested when your time is up. Swipe to delete.") }
+            }
+            .listRowBackground(Color.card)
+        }
+        .themedList()
+        .navigationTitle("When time is up")
+    }
+}
+
 private struct RuleRow: View {
     var rule: Rule
     @Environment(AppStore.self) private var store
@@ -71,7 +116,7 @@ private struct RuleRow: View {
             }
             Spacer(minLength: 12)
             VStack(alignment: .trailing, spacing: 3) {
-                Text(headline).font(.system(.title3, design: .serif))
+                Text(headline).font(.system(.title3, design: .rounded, weight: .bold))
                 Text(detail).font(.caption).foregroundStyle(.secondary)
                 Text(status.text).font(.caption.weight(.semibold)).foregroundStyle(status.color)
             }
@@ -164,7 +209,7 @@ struct RuleEditor: View {
     private func limitFields(minutes: Int, shared: Bool) -> some View {
         Section {
             Stepper(value: .init(get: { minutes }, set: { rule.kind = .limit(minutes: $0, shared: shared) }), in: 5...480, step: 5) {
-                Text(Format.duration(Double(minutes) * 60)).font(.system(.title, design: .serif)).monospacedDigit()
+                Text(Format.duration(Double(minutes) * 60)).font(.system(.title, design: .rounded, weight: .bold)).monospacedDigit()
             }
             if rule.apps.count > 1 {
                 Toggle("Share across these apps", isOn: .init(get: { shared }, set: { rule.kind = .limit(minutes: minutes, shared: $0) }))

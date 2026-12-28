@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 
 /// Keeps this device and the Limit server on the same state. Changes wait here until the server has them.
 struct SyncSettings: Codable, Equatable {
@@ -20,27 +20,46 @@ struct SyncSettings: Codable, Equatable {
 }
 
 enum SyncClient {
+    struct Invite: Codable, Equatable { var code: String; var seconds: Int }
+
     static func send(_ changes: [Change], to address: String, key: String, timeout: TimeInterval = 10) async throws -> SyncReply {
+        try await post(SyncRequest(changes: changes), to: "api/sync", at: address, key: key, timeout: timeout)
+    }
+
+    static func pair(code: String, at address: String) async throws -> String {
+        let name = await UIDevice.current.name
+        do {
+            let reply: [String: String] = try await post(["code": code, "name": name], to: "pair", at: address)
+            return reply["key"] ?? ""
+        } catch SyncError.unknownKey { throw SyncError.wrongCode }
+    }
+
+    static func invite(at address: String, key: String) async throws -> Invite {
+        try await post([String: String](), to: "api/invite", at: address, key: key)
+    }
+
+    private static func post<Reply: Decodable>(_ body: some Encodable, to path: String, at address: String, key: String? = nil, timeout: TimeInterval = 10) async throws -> Reply {
         guard var url = try? ServerModel.baseURL(from: address) else { throw SyncError.badAddress }
         if url.lastPathComponent == "v1" { url.deleteLastPathComponent() }
-        var request = URLRequest(url: url.appending(path: "api/sync"), timeoutInterval: timeout)
+        var request = URLRequest(url: url.appending(path: path), timeoutInterval: timeout)
         request.httpMethod = "POST"
-        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        request.httpBody = try JSONEncoder().encode(SyncRequest(changes: changes))
+        if let key { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        request.httpBody = try JSONEncoder().encode(body)
         let (data, response) = try await URLSession.shared.data(for: request)
         switch (response as? HTTPURLResponse)?.statusCode {
-        case 200?: return try JSONDecoder().decode(SyncReply.self, from: data)
+        case 200?: return try JSONDecoder().decode(Reply.self, from: data)
         case 401?: throw SyncError.unknownKey
         case let code: throw SyncError.failed(code ?? 0)
         }
     }
 
     enum SyncError: LocalizedError {
-        case badAddress, unknownKey, failed(Int)
+        case badAddress, unknownKey, wrongCode, failed(Int)
         var errorDescription: String? {
             switch self {
             case .badAddress: "That server address isn't valid."
             case .unknownKey: "The server doesn't know this device key."
+            case .wrongCode: "That code isn't right, or it has expired."
             case .failed(let code): "The server answered with error \(code)."
             }
         }

@@ -49,7 +49,7 @@ struct InsightsView: View {
     private var summary: some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
-                Text(Format.duration(store.usage(on: interval))).font(.system(size: 44, design: .serif)).monospacedDigit()
+                Text(Format.duration(store.usage(on: interval))).font(.system(size: 44, weight: .bold, design: .rounded)).monospacedDigit()
                 Text(comparison).font(.subheadline).foregroundStyle(.sage)
                 Text(title).font(.subheadline).foregroundStyle(.secondary)
             }
@@ -93,7 +93,7 @@ struct InsightsView: View {
         return HStack(spacing: 8) {
             ForEach([("Check-ins", checkIns.count), ("Passes", checkIns.count - holds), ("Holds", holds), ("Sessions", sessions)], id: \.0) { label, value in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("\(value)").font(.system(.title, design: .serif))
+                    Text("\(value)").font(.system(.title, design: .rounded, weight: .bold))
                     Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .card(padding: 12).accessibilityElement(children: .combine)

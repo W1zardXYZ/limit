@@ -68,12 +68,21 @@ final class AppStore {
     // MARK: Other devices
 
     /// Merges what is on this device into the server. Settings that can't be merged come from the server, unless it is new.
+    /// A six-digit code is exchanged for a key first.
     func connect(to address: String, key: String) async throws {
+        let digits = key.filter { !$0.isWhitespace }
+        let key = digits.count == 6 && digits.allSatisfy(\.isNumber) ? try await SyncClient.pair(code: digits, at: address) : key
         let reply = try await SyncClient.send([], to: address, key: key)
         guard Keychain.store(key, as: .deviceKey) else { throw CocoaError(.fileWriteUnknown) }
         let mine = Change(from: AppState(), to: state).map { reply.revision == 0 ? $0 : $0.listsOnly }
         sync = SyncSettings(address: address, waiting: mine.map { [$0] } ?? [])
         try await syncNow()
+    }
+
+    /// A code that connects one more device.
+    func invite() async throws -> SyncClient.Invite {
+        guard let sync, let key = Keychain.read(.deviceKey) else { throw SyncClient.SyncError.unknownKey }
+        return try await SyncClient.invite(at: sync.address, key: key)
     }
 
     func disconnect() {
@@ -215,7 +224,9 @@ final class AppStore {
         }
         update { $0.appOpened(app.id, at: now) }
         if state.activePass(for: app.id, at: now) == nil, let until {
-            Reminders.schedule(.limitReached, at: until, title: "Time's up", body: "This is where you wanted to stop \(app.name).")
+            let visit = state.activeVisit(for: app.id, at: now)
+            Reminders.schedule(.limitReached, at: until, title: visit?.minutes.map { "That's your \($0) minutes" } ?? "Time's up",
+                               body: state.ideas?.randomElement().map { "How about this instead: \($0)" } ?? "This is where you wanted to stop \(app.name).")
         }
         return true
     }

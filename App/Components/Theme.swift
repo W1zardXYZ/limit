@@ -1,12 +1,12 @@
 import SwiftUI
 
 extension Color {
-    static let ink = Color(red: 0.055, green: 0.067, blue: 0.055)
-    static let card = Color(red: 0.115, green: 0.13, blue: 0.108)
-    static let sage = Color(red: 0.68, green: 0.75, blue: 0.61)
-    static let gold = Color(red: 0.82, green: 0.67, blue: 0.40)
-    static let coral = Color(red: 0.91, green: 0.50, blue: 0.40)
-    static let cream = Color(red: 0.93, green: 0.91, blue: 0.85)
+    static let ink = Color.hex(0x0E1B20)
+    static let card = Color.hex(0x172930)
+    static let sage = Color.hex(0x9ED3B0)
+    static let gold = Color.hex(0xFFD15C)
+    static let coral = Color.hex(0xFF9D7D)
+    static let cream = Color.hex(0xFBF3E2)
     static let ticketInk = Color(red: 0.13, green: 0.13, blue: 0.10)
 }
 
@@ -26,11 +26,18 @@ extension View {
 
     /// The app's colors for a `Form` or `List`.
     func themedList() -> some View {
-        scrollContentBackground(.hidden).background(Color.ink.ignoresSafeArea())
+        scrollContentBackground(.hidden).background(Backdrop())
     }
 
     func screenBackground() -> some View {
-        frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.ink.ignoresSafeArea())
+        frame(maxWidth: .infinity, maxHeight: .infinity).background(Backdrop())
+    }
+}
+
+/// Night with a little light left at the top.
+private struct Backdrop: View {
+    var body: some View {
+        LinearGradient(stops: [.init(color: .hex(0x245058), location: 0), .init(color: .ink, location: 0.42)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
     }
 }
 
@@ -49,9 +56,9 @@ struct SectionLabel: View {
 struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.headline).foregroundStyle(.black)
+        configuration.label.font(.system(.headline, design: .rounded, weight: .bold)).foregroundStyle(Color.hex(0x2C2208))
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(.sage.opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.35), in: .capsule)
+            .background(.gold.opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.35), in: .capsule)
     }
 }
 

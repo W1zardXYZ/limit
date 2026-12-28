@@ -20,7 +20,7 @@ struct Ticket: View {
                     Spacer()
                     Text(detail).font(.caption).foregroundStyle(Color.ticketInk.opacity(0.7))
                 }
-                Text(title).font(.system(.largeTitle, design: .serif)).monospacedDigit().contentTransition(.numericText())
+                Text(title).font(.system(.largeTitle, design: .rounded, weight: .bold)).monospacedDigit().contentTransition(.numericText())
             }
             .padding(16)
             .background(.cream, in: .rect(topLeadingRadius: 14, bottomLeadingRadius: 14, bottomTrailingRadius: 6, topTrailingRadius: 6))

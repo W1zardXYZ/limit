@@ -1,22 +1,39 @@
+@font-face { font-family: Nunito; src: url("Nunito.ttf"); font-weight: 200 1000; }
 :root {
   color-scheme: dark;
-  --ink: #0f110f; --card: #1c211c; --line: #ffffff14; --cream: #ede8da; --muted: #a3a79c;
-  --sage: #adbf9c; --gold: #d4a85f; --coral: #e8806a; --serif: ui-serif, "New York", Georgia, serif;
+  --ink: #0e1b20; --card: #172930; --line: #ffffff17; --cream: #fbf3e2; --muted: #a9bbb9;
+  --sun: #ffd15c; --sun-text: #2c2208; --mint: #9ed3b0; --coral: #ff9d7d;
 }
 * { box-sizing: border-box; margin: 0; }
 /* Browsers shrink the text of extension pages unless the body says otherwise. */
-body { background: var(--ink); color: var(--cream); font: 16px/1.5 -apple-system, system-ui, sans-serif; }
-h1, h2, .serif { font-family: var(--serif); font-weight: 400; letter-spacing: -0.01em; text-wrap: balance; }
+body { background: var(--ink); color: var(--cream); font: 500 17px/1.5 Nunito, ui-rounded, system-ui, sans-serif; }
+h1, h2 { font-weight: 800; letter-spacing: -0.015em; text-wrap: balance; }
 button, input, select, textarea { font: inherit; color: inherit; }
-button { border: 0; border-radius: 999px; min-height: 44px; padding: 8px 20px; background: #ffffff14; cursor: pointer; }
-button:hover { background: #ffffff22; }
-button.primary { background: var(--sage); color: #10130f; font-weight: 600; }
-button.primary:hover { background: #bccbae; }
+button { border: 0; border-radius: 999px; min-height: 48px; padding: 10px 24px; background: #ffffff1f; font-weight: 700; cursor: pointer; transition: background-color 0.15s, transform 0.15s; }
+button:hover { background: #ffffff33; }
+button:active { transform: scale(0.97); }
+button.primary { background: var(--sun); color: var(--sun-text); }
+button.primary:hover { background: #ffdc82; }
 button.plain { background: none; color: var(--muted); }
 button.plain:hover { color: var(--cream); }
-button:disabled { opacity: 0.4; cursor: default; }
-:focus-visible { outline: 2px solid var(--sage); outline-offset: 3px; }
-input, select, textarea { background: #ffffff0f; border: 1px solid var(--line); border-radius: 12px; min-height: 44px; padding: 8px 14px; }
+button:disabled { opacity: 0.45; cursor: default; }
+:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; }
+input, select, textarea { background: #ffffff14; border: 1px solid var(--line); border-radius: 16px; min-height: 48px; padding: 10px 16px; }
+::placeholder { color: #b7c6c4; opacity: 1; }
 [hidden] { display: none !important; }
 .muted { color: var(--muted); }
 .error { color: var(--coral); }
+
+/* Round answers to tap: one or several of a group. */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips label { position: relative; }
+.chips input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.chips span { display: grid; place-items: center; min-height: 48px; min-width: 48px; padding: 10px 18px; border-radius: 999px; background: #ffffff1a; font-weight: 700; transition: background-color 0.15s; }
+.chips label:hover span { background: #ffffff2b; }
+.chips input:checked + span { background: var(--sun); color: var(--sun-text); }
+.chips input:focus-visible + span { outline: 3px solid var(--sun); outline-offset: 3px; }
+input[role="switch"] { appearance: none; flex: none; width: 54px; height: 32px; min-height: 0; padding: 0; border: 0; border-radius: 99px; background: #ffffff33; position: relative; cursor: pointer; transition: background-color 0.2s; }
+input[role="switch"]::after { content: ""; position: absolute; inset: 4px auto 4px 4px; width: 24px; border-radius: 50%; background: var(--cream); transition: transform 0.2s; }
+input[role="switch"]:checked { background: #d99a1c; }
+input[role="switch"]:checked::after { transform: translateX(22px); }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 0.01s !important; } }

@@ -6,78 +6,81 @@
   <title>Limit</title>
   <link rel="icon" href="icons/48.png">
   <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="scene.css">
   <link rel="stylesheet" href="settings.css">
   <script type="module" src="settings.js"></script>
 </head>
-<body>
-  <main>
-    <h1>Limit</h1>
+<body class="on-light">
+  <div class="banner"><h1>Limit</h1></div>
+  <main hidden>
     <p class="error" id="problem" role="alert" hidden></p>
 
-    <section id="connect" hidden>
-      <h2>Connect your server</h2>
-      <p class="muted">The server prints a key when you add this browser as a device.</p>
-      <form id="connection">
-        <label>Address <input name="server" type="url" placeholder="http://127.0.0.1:8430" required></label>
-        <label>Device key <input name="key" type="password" autocomplete="off" required></label>
-        <button class="primary">Connect</button>
+    <section>
+      <h2>Now</h2>
+      <ul id="services"></ul>
+      <form id="focus" class="row">
+        <label>Focus for <input name="minutes" type="number" min="5" max="240" step="5" value="45" required> min</label>
+        <button class="primary">Start</button>
+      </form>
+      <p class="muted" id="session" hidden></p>
+    </section>
+
+    <section>
+      <h2>YouTube</h2>
+      <label class="row"><span>Hide Shorts</span><input type="checkbox" role="switch" name="hidesShorts"></label>
+      <label class="row"><span>Only show channels I follow<small>Your subscriptions replace the home page.</small></span><input type="checkbox" role="switch" name="onlySubscriptions"></label>
+      <label class="row"><span>Hide videos longer than the time I have left</span><input type="checkbox" role="switch" name="hidesWhatDoesNotFit"></label>
+      <div class="row"><label for="shortest">Never show videos shorter than</label><span class="length" id="shortest-field"></span></div>
+      <div class="row"><label for="longest">Never show videos longer than</label><span class="length" id="longest-field"></span></div>
+    </section>
+
+    <section class="wide">
+      <h2>Rules</h2>
+      <ul id="rules"></ul>
+      <button id="add">Add a rule</button>
+      <form id="rule" hidden>
+        <fieldset><legend>What should happen</legend><div class="chips">
+          <label><input type="radio" name="kind" value="pause" checked><span>Pause before opening</span></label>
+          <label><input type="radio" name="kind" value="limit"><span>Daily limit</span></label>
+          <label><input type="radio" name="kind" value="schedule"><span>Closed at set hours</span></label>
+        </div></fieldset>
+        <div id="limit" hidden>
+          <label>Minutes a day <input name="minutes" type="number" min="5" max="480" step="5" value="30" required></label>
+          <label class="check"><input type="checkbox" name="shared"> Share the time between all chosen sites</label>
+        </div>
+        <div id="schedule" class="times" hidden>
+          <label>From <input name="start" type="time" value="09:00" required></label>
+          <label>To <input name="end" type="time" value="17:00" required></label>
+        </div>
+        <fieldset><legend>Sites and apps</legend><div class="chips" id="apps"></div></fieldset>
+        <fieldset><legend>Days</legend><div class="chips" id="days"></div></fieldset>
+        <div class="actions"><button class="primary">Save</button><button type="button" id="cancel">Cancel</button><button type="button" id="delete" class="plain">Delete rule</button></div>
       </form>
     </section>
 
-    <div id="connected" hidden>
-      <section>
-        <h2>Now</h2>
-        <ul id="services"></ul>
-        <form id="focus">
-          <label>Focus for <input name="minutes" type="number" min="5" max="240" step="5" value="45" required> min</label>
-          <button class="primary">Start</button>
-        </form>
-        <p class="muted" id="session" hidden></p>
-      </section>
+    <section class="wide">
+      <h2>Before and after</h2>
+      <label class="row"><span>Breathe before opening for</span><select name="pauseSeconds"><option value="0">No pause</option><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option></select></label>
+      <label class="row"><span>Ask the Gatekeeper for more time<small>Off: say what for, then take up to 15 more minutes.</small></span><input type="checkbox" role="switch" name="extraTimeNeedsGatekeeper"></label>
+      <div class="ideas">
+        <p>Things I'd rather do<small>Suggested when your time is up.</small></p>
+        <div class="chips" id="ideas"></div>
+        <form id="idea" class="inline"><input name="idea" maxlength="40" placeholder="Go for a walk" aria-label="Something you'd rather do" autocomplete="off" required><button>Add</button></form>
+      </div>
+      <p class="muted" id="incognito" hidden>Private windows aren't covered yet. Turn on “Allow in Incognito” for Limit on the browser's extensions page.</p>
+    </section>
 
-      <section>
-        <h2>YouTube</h2>
-        <label class="row"><span>Hide Shorts</span><input type="checkbox" role="switch" name="hidesShorts"></label>
-        <label class="row"><span>Hide videos longer than the time I have left</span><input type="checkbox" role="switch" name="hidesWhatDoesNotFit"></label>
-        <label class="row"><span>Never show videos longer than</span><select name="longestMinutes"><option value="">Any length</option><option value="10">10 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">1 hour</option><option value="90">1 h 30 min</option></select></label>
-      </section>
+    <section class="wide">
+      <h2>Devices</h2>
+      <p class="muted">Connect another browser or your phone to the same rules.</p>
+      <div class="actions"><button id="invite">Add a device</button><button class="plain" id="change">Change server</button></div>
+      <div id="invitation" hidden><b></b><p class="muted"></p></div>
+    </section>
 
-      <section class="wide">
-        <h2>Rules</h2>
-        <ul id="rules"></ul>
-        <button id="add">Add a rule</button>
-        <form id="rule" hidden>
-          <fieldset><legend>What should happen</legend><div class="chips">
-            <label><input type="radio" name="kind" value="pause" checked><span>Pause before opening</span></label>
-            <label><input type="radio" name="kind" value="limit"><span>Daily limit</span></label>
-            <label><input type="radio" name="kind" value="schedule"><span>Closed at set hours</span></label>
-          </div></fieldset>
-          <div id="limit" hidden>
-            <label>Minutes a day <input name="minutes" type="number" min="5" max="480" step="5" value="30" required></label>
-            <label class="check"><input type="checkbox" name="shared"> Share the time between all chosen sites</label>
-          </div>
-          <div id="schedule" class="times" hidden>
-            <label>From <input name="start" type="time" value="09:00" required></label>
-            <label>To <input name="end" type="time" value="17:00" required></label>
-          </div>
-          <fieldset><legend>Sites and apps</legend><div class="chips" id="apps"></div></fieldset>
-          <fieldset><legend>Days</legend><div class="chips" id="days"></div></fieldset>
-          <div class="actions"><button class="primary">Save</button><button type="button" id="cancel">Cancel</button><button type="button" id="delete" class="plain">Delete rule</button></div>
-        </form>
-      </section>
-
-      <section class="wide">
-        <h2>Pause</h2>
-        <label class="row"><span>Breathe before opening for</span><select name="pauseSeconds"><option value="0">No pause</option><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option></select></label>
-        <p class="muted" id="incognito" hidden>Limit can't see private windows yet. Turn on “Allow in Incognito” for it on the browser's extensions page.</p>
-      </section>
-
-      <section class="wide">
-        <h2>Log</h2>
-        <ol id="log"></ol>
-        <button class="plain" id="disconnect">Change server</button>
-      </section>
-    </div>
+    <section class="wide">
+      <h2>Log</h2>
+      <ol id="log"></ol>
+    </section>
     <button id="open" class="plain">All settings</button>
   </main>
 </body>

@@ -94,7 +94,8 @@ extension Change {
             else if pass.isEmergency { lines.append("Emergency Pass, \(minutes(pass.start, pass.end)) min") }
         }
         for visit in visits?.saved ?? [] where !old.visits.contains(where: { $0.id == visit.id }) {
-            lines.append("Opened \(name(visit.appID)) for \(minutes(visit.start, visit.end)) min")
+            let length = "\(minutes(visit.start, visit.end)) min"
+            lines.append(visit.reason.map { "\(length) more of \(name(visit.appID)): \($0)" } ?? "Opened \(name(visit.appID)) for \(length)")
         }
         for rule in rules?.saved ?? [] {
             lines.append("\(old.rules.contains { $0.id == rule.id } ? "Changed" : "Added") \(rule.summary)")
@@ -105,9 +106,12 @@ extension Change {
         if let video {
             if video.hidesShorts != old.video.hidesShorts { lines.append("Shorts \(video.hidesShorts ? "off" : "on")") }
             if video.longestMinutes != old.video.longestMinutes { lines.append("Longest video: \(video.longestMinutes.map { "\($0) min" } ?? "any")") }
+            if video.shortestSeconds != old.video.shortestSeconds { lines.append("Shortest video: \(video.shortestSeconds.map { $0 % 60 == 0 ? "\($0 / 60) min" : "\($0) s" } ?? "any")") }
+            if (video.onlySubscriptions ?? false) != (old.video.onlySubscriptions ?? false) { lines.append("Only subscriptions: \(video.onlySubscriptions == true ? "on" : "off")") }
             if video.hidesWhatDoesNotFit != old.video.hidesWhatDoesNotFit { lines.append("Hiding videos that don't fit: \(video.hidesWhatDoesNotFit ? "on" : "off")") }
         }
         if let pauseSeconds { lines.append("Pause: \(pauseSeconds) s") }
+        if let extraTimeNeedsGatekeeper { lines.append("More time needs the Gatekeeper: \(extraTimeNeedsGatekeeper ? "on" : "off")") }
         return lines.map { LogEntry(date: now, device: device, text: $0) }
     }
 }
