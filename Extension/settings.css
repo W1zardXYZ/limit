@@ -119,3 +119,9 @@ textarea { width: 100%; resize: vertical; }
 #other { margin-top: 12px; }
 #model-pick select, #model-typed input { width: min(440px, 70%) !important; }
 #model-cost a { color: var(--sun); }
+#prompt textarea { font-size: 16px; line-height: 1.5; }
+#prompt .actions { margin-top: 12px; }
+#prompt h3 { margin-top: 26px; }
+#prompt dl { margin: 10px 0; }
+#prompt dt { font: 600 15px ui-monospace, monospace; }
+#prompt dd { margin: 2px 0 14px; color: var(--muted); }

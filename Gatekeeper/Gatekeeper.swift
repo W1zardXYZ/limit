@@ -19,18 +19,29 @@ struct Gatekeeper: Sendable {
     }
 
     func verdict(instructions: String, messages: [ChatMessage]) async throws -> Verdict {
-        let verdict = switch settings.source {
+        var verdict = switch settings.source {
         case .onDevice: try await OnDeviceModel.verdict(instructions: instructions, messages: messages)
         case .server: try await server().verdict(model: settings.model, instructions: instructions, messages: messages)
         }
+        if verdict.about == .somethingElse { verdict = Verdict(reply: try await decline(messages), decision: .ask, minutes: 0, remember: "", about: .somethingElse) }
         return verdict.bounded(by: profile)
     }
 
     func chat(messages: [ChatMessage]) async throws -> String {
         let instructions = Prompt.chat(profile: profile, messages: messages, now: .now)
+        let answer = switch settings.source {
+        case .onDevice: try await OnDeviceModel.reply(instructions: instructions, messages: messages)
+        case .server: try await server().reply(model: settings.model, instructions: instructions, messages: messages)
+        }
+        return answer.about == .somethingElse ? try await decline(messages) : answer.reply.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Small models like to answer while they refuse. Here the model isn't shown what was asked, so it has nothing to give away.
+    private func decline(_ messages: [ChatMessage]) async throws -> String {
+        let instructions = Prompt.decline(profile: profile, messages: messages), cue = [ChatMessage(role: .user, text: "(Something that isn't your job.)")]
         return switch settings.source {
-        case .onDevice: try await OnDeviceModel.chat(instructions: instructions, messages: messages)
-        case .server: try await server().chat(model: settings.model, instructions: instructions, messages: messages)
+        case .onDevice: try await OnDeviceModel.chat(instructions: instructions, messages: cue)
+        case .server: try await server().chat(model: settings.model, instructions: instructions, messages: cue)
         }
     }
 

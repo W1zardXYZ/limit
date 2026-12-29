@@ -4,7 +4,7 @@ const find = (selector) => document.querySelector(selector);
 const personalities = ["gentle", "blunt", "playful", "witty", "encouraging", "reflective", "sceptical", "concise"];
 const levels = ["Lenient", "Open to reason", "Balanced", "Firm", "Very firm"], longest = [60, 45, 30, 15, 10];
 const examples = { ollama: "http://my-mac.local:11434", lmStudio: "http://my-mac.local:1234", custom: "https://ai.example.com/v1" };
-let state, saveChange, attempt, model, offered = [];
+let state, saveChange, attempt, model, prompt, offered = [];
 
 /// The profile is one thing to the server, so every change is made to the newest one.
 const change = (edit) => attempt(async () => {
@@ -29,8 +29,32 @@ export function setUpGatekeeper(save, attempting) {
     if (text) attempt(async () => { await send("remember", { note: text }); await saveChange(); });
     note.value = "";
   };
+  find("#prompt-text").onchange = ({ target }) => {
+    const text = target.value.trim();
+    // Kept only when it is different, so the original can still get better.
+    change(() => ({ prompt: text && text !== prompt.standard ? text : null }));
+  };
+  find("#prompt-original").onclick = () => change(() => ({ prompt: null }));
   setUpModel();
   setUpChat();
+}
+
+/// An older server doesn't have one.
+async function loadPrompt() {
+  prompt = {};
+  try { prompt = await send("prompt"); } catch { prompt = undefined; return; }
+  find("#prompt-text").maxLength = prompt.longest;
+  drawPrompt();
+}
+
+function drawPrompt() {
+  find("#prompt").hidden = !prompt?.standard;
+  if (!prompt?.standard) return;
+  const { name, personality, strictness, prompt: own } = state.gatekeeper;
+  fill(find("#prompt-text"), own || prompt.standard);
+  find("#prompt-original").hidden = !own;
+  const blanks = { name, personality: prompt.personality[personality], strictness: prompt.strictness[strictness - 1] };
+  find("#prompt-blanks").replaceChildren(...Object.entries(blanks).flatMap(([blank, text]) => [make("dt", {}, `{${blank}}`), make("dd", {}, text)]));
 }
 
 const describeStrictness = (level) => {
@@ -50,6 +74,7 @@ export function drawGatekeeper(latest) {
   if (!memory.length) find("#memory").append(make("li", { className: "muted" }, "Nothing remembered yet. You decide what stays."));
   find("#chat-title").textContent = `Talk to ${name}`;
   if (!model) loadModel();
+  if (prompt) drawPrompt(); else loadPrompt();
 }
 
 // MARK: Model

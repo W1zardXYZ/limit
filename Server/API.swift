@@ -150,6 +150,7 @@ struct API: Sendable {
             return try await json(status())
         }
 
+        api.get("prompt") { _, _ in try json(Prompt.Parts()) }
         api.get("model") { _, _ in try json(await model.info) }
         api.post("model") { request, _ in
             try await model.save(body(request, limit: 16 * 1024))

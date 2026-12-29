@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Lays Limit's screen over the windows of guarded apps, and only over those. Each cover sits directly on its window:
+/// Lays Limit's screen over the windows of guarded apps, and in browsers over the page. Each cover sits directly on its window:
 /// behind whatever is in front of it, gone when it is minimized or closed. In the background it keeps quiet.
 @MainActor
 final class Covers {
@@ -19,32 +19,41 @@ final class Covers {
     private var wanted: [Target: Client.Status.Service] = [:]
     private var shown: [CGWindowID: Cover] = [:]
     private var following: Task<Void, Never>?
-    private var monitors: [Any?] = []
+    /// Where the pages are in their browsers' windows.
+    private var margins: [CGWindowID: Browser.Margins] = [:]
 
     init(limit: Limit) { self.limit = limit }
 
     func covers(_ target: Target) -> Bool { wanted[target] != nil }
     func covered(in process: pid_t) -> Target? { wanted.keys.first { $0.process == process } }
 
-    func show(_ targets: [Target: Client.Status.Service]) {
+    func show(_ targets: [Target: Client.Status.Service]) async {
         wanted = targets
+        await measure()
         follow()
         guard !wanted.isEmpty, following == nil else { return }
-        // The pointer reaches a browser's tabs the moment it is over them.
-        monitors = [
-            NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in MainActor.assumeIsolated { self?.shown.values.forEach { $0.letPointerThrough() } } },
-            NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] event in MainActor.assumeIsolated { self?.shown.values.forEach { $0.letPointerThrough() } }; return event },
-        ]
         // Nothing tells about other apps' windows being moved, so they are looked at: often while one moves, else now and then.
         following = Task { [weak self] in
+            var measured = ContinuousClock.now
             while let self, !self.wanted.isEmpty || !self.shown.isEmpty, !Task.isCancelled {
                 let hasMoved = self.follow()
+                // A side bar can be opened, closed and made wider at any time.
+                if measured.duration(to: .now) > .milliseconds(250) { await self.measure(); measured = .now }
                 try? await Task.sleep(for: .milliseconds(hasMoved ? 12 : 60))
             }
-            self?.monitors.forEach { if let monitor = $0 { NSEvent.removeMonitor(monitor) } }
-            self?.monitors = []
             self?.following = nil
         }
+    }
+
+    private func measure() async {
+        let pages = wanted.keys.filter { $0.browser != nil }, windows = pages.isEmpty ? [] : Self.windows()
+        var found: [CGWindowID: Browser.Margins] = [:]
+        for page in pages {
+            guard let browser = page.browser, let window = windows.first(where: { $0.id == page.window }) else { continue }
+            found[window.id] = await browser.margins(of: window.frame, process: page.process, isFullScreen: Cover.fillsScreen(window.frame))
+        }
+        // Minimized or on another desktop, a window keeps what was known.
+        margins = margins.filter { id, _ in pages.contains { $0.window == id } }.merging(found) { $1 }
     }
 
     /// Puts every cover where its window is now. Returns whether one moved.
@@ -61,7 +70,7 @@ final class Covers {
             let cover = shown[window.id] ?? Cover(service, over: target, limit: limit) { [weak self] in self?.wanted[target] = nil; self?.follow() }
             shown[window.id] = cover
             let isAbove = index > 0 && windows[index - 1].id == cover.id
-            if cover.place(on: window.frame, above: window.id, isAbove: isAbove, isInFront: isInFront) { hasMoved = true }
+            if cover.place(on: window.frame, margins: target.browser == nil ? .init() : margins[window.id] ?? .init(top: 44), above: window.id, isAbove: isAbove, isInFront: isInFront) { hasMoved = true }
         }
         for (id, cover) in shown where !needed.contains(id) {
             // Minimized or on another desktop, it comes back with its window. Otherwise it is over.
@@ -97,6 +106,7 @@ private final class Cover {
     @Observable final class Place {
         var isInFront = false
         var isFullScreen = false
+        var margins = Browser.Margins()
     }
 
     private final class Panel: NSPanel {
@@ -134,7 +144,6 @@ private final class Cover {
         panel.hasShadow = false
         panel.backgroundColor = .clear
         panel.animationBehavior = .none
-        panel.acceptsMouseMovedEvents = true
         let view = CoverView(service: service, browser: target.browser, place: place, leave: { Task { await Self.leave(target, limit.store); done() } }, done: done) { [weak self] action in
             if let self { action.perform(on: target.process, frame: self.window) }
         }
@@ -143,11 +152,20 @@ private final class Cover {
         panel.contentView = host
     }
 
-    func place(on window: CGRect, above id: CGWindowID, isAbove: Bool, isInFront: Bool) -> Bool {
-        // Windows are measured from the top, screens from the bottom.
-        let top = NSScreen.screens.first?.frame.maxY ?? 0, frame = CGRect(x: window.minX, y: top - window.maxY, width: window.width, height: window.height)
+    /// Windows are measured from the top, screens from the bottom.
+    private static func onScreen(_ frame: CGRect) -> CGRect {
+        CGRect(x: frame.minX, y: (NSScreen.screens.first?.frame.maxY ?? 0) - frame.maxY, width: frame.width, height: frame.height)
+    }
+
+    static func fillsScreen(_ window: CGRect) -> Bool { NSScreen.screens.contains { $0.frame == onScreen(window) } }
+
+    func place(on window: CGRect, margins: Browser.Margins, above id: CGWindowID, isAbove: Bool, isInFront: Bool) -> Bool {
+        // Only as big as the page: even transparent parts of a window would catch the clicks meant for the tabs.
+        let frame = Self.onScreen(CGRect(x: window.minX + margins.leading, y: window.minY + margins.top,
+                                         width: max(1, window.width - margins.leading - margins.trailing), height: max(1, window.height - margins.top - margins.bottom)))
         self.window = window
-        let hasMoved = panel.frame != frame, isFullScreen = NSScreen.screens.contains { $0.frame == frame }
+        let hasMoved = panel.frame != frame, isFullScreen = Self.fillsScreen(window)
+        if place.margins != margins { place.margins = margins }
         if hasMoved { panel.setFrame(frame, display: true) }
         if place.isFullScreen != isFullScreen { place.isFullScreen = isFullScreen }
         if !panel.isVisible {
@@ -162,15 +180,7 @@ private final class Cover {
         // Not again and again, or it would take the keyboard from Spotlight.
         if isInFront, !place.isInFront || !isAbove { panel.makeKey() }
         if place.isInFront != isInFront { place.isInFront = isInFront }
-        letPointerThrough()
         return hasMoved
-    }
-
-    /// Transparent parts of a window still catch clicks, so it steps aside as a whole while the pointer is over a browser's tabs.
-    func letPointerThrough() {
-        let isOver = target.browser != nil && !place.isFullScreen
-            && CGRect(x: panel.frame.minX, y: panel.frame.maxY - CoverShape.tabs, width: panel.frame.width, height: CoverShape.tabs).contains(NSEvent.mouseLocation)
-        if panel.ignoresMouseEvents != isOver { panel.ignoresMouseEvents = isOver }
     }
 
     private var hasRested = false
@@ -201,16 +211,17 @@ private final class Cover {
     }
 }
 
-/// As round as the window. A browser's tabs stay free, since only one of them is meant.
+/// As round as the window, where it reaches the window's corners.
 private struct CoverShape: Shape {
-    static let tabs: CGFloat = 44
-    var isBrowser: Bool
+    var margins: Browser.Margins
     var isFullScreen: Bool
 
     func path(in rect: CGRect) -> Path {
         if isFullScreen { return Path(rect) }
-        if isBrowser { return UnevenRoundedRectangle(bottomLeadingRadius: 16, bottomTrailingRadius: 16).path(in: rect.divided(atDistance: Self.tabs, from: .minYEdge).remainder) }
-        return RoundedRectangle(cornerRadius: 16, style: .continuous).path(in: rect)
+        let top = margins.top > 0 ? 0 : 16, trailing = max(0, 16 - margins.trailing)
+        // Next to a side bar, only pages with a margin all around have a round corner.
+        let leading = margins.leading > 16 ? (margins.bottom > 0 ? trailing : 0) : 16 - margins.leading
+        return UnevenRoundedRectangle(topLeadingRadius: CGFloat(top), bottomLeadingRadius: leading, bottomTrailingRadius: trailing, topTrailingRadius: CGFloat(top), style: .continuous).path(in: rect)
     }
 }
 
@@ -243,10 +254,10 @@ private struct CoverView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .top) {
             // Next to the tabs a browser still has its own buttons.
-            if browser == nil || place.isFullScreen { WindowControls(name: browser?.name ?? service.name, isFullScreen: place.isFullScreen, perform: control) }
+            if place.margins.top <= 0 { WindowControls(name: browser?.name ?? service.name, isFullScreen: place.isFullScreen, perform: control) }
         }
         .buttonStyle(.plain)
-        .mask(CoverShape(isBrowser: isBrowser, isFullScreen: place.isFullScreen))
+        .mask(CoverShape(margins: place.margins, isFullScreen: place.isFullScreen))
     }
 }
 

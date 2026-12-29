@@ -129,6 +129,15 @@
         <label class="stack">Strictness <input id="strictness" type="range" min="1" max="5" step="1"><small id="strictness-text"></small></label>
         <label class="stack">What it should know <textarea id="instructions" rows="3" maxlength="600" placeholder="I want to be asleep by eleven. Ask me about my thesis."></textarea><small>It reads this in every check-in and chat.</small></label>
       </section>
+      <section id="prompt" hidden>
+        <h2>Starting prompt</h2>
+        <p class="muted">What it is told before every talk. Whatever you write here, it stays on the topic of your time, and strictness still caps every pass.</p>
+        <textarea id="prompt-text" rows="16" aria-label="Starting prompt"></textarea>
+        <div class="actions"><button type="button" id="prompt-original">Restore the original</button></div>
+        <h3>Filled in for you</h3>
+        <dl id="prompt-blanks"></dl>
+        <p class="muted">These follow the name, personality and strictness you chose. Leave one out and that choice no longer changes how it talks.</p>
+      </section>
       <section>
         <h2>Memory</h2>
         <ul id="memory"></ul>

@@ -53,22 +53,33 @@ struct ServerModel: Sendable {
 
     func verdict(model: String, instructions: String, messages: [ChatMessage]) async throws -> Verdict {
         let schema: [String: Any] = ["type": "json_schema", "json_schema": ["name": "verdict", "strict": true, "schema": Verdict.jsonSchema]]
-        let shape = "\n\nAnswer only with JSON: {\"reply\": string, \"decision\": \"ask\" | \"pass\" | \"hold\", \"minutes\": integer, \"remember\": string}. \"remember\" is a lasting goal or preference the user just stated, otherwise empty."
-        // Servers differ in what they know. The instructions alone usually get the right shape too.
-        let attempts: [[String: Any]] = [["response_format": schema, "reasoning_effort": "none"], ["reasoning_effort": "none"]]
-        for options in attempts {
-            do {
-                return try Verdict(serverText: await complete(model: model, instructions: instructions + shape, messages: messages, options: options))
-            } catch GatekeeperError.server(let code, _) where [400, 422, 501].contains(code) {}
-        }
-        return try Verdict(serverText: await complete(model: model, instructions: instructions + shape, messages: messages))
+        let shape = "\n\nAnswer only with JSON: {\"about\": \"usingTheApp\" | \"theirTime\" | \"somethingElse\", \"reply\": string, \"decision\": \"ask\" | \"pass\" | \"hold\", \"minutes\": integer, \"remember\": string}. \"about\": \(Topic.guide) \"remember\" is a lasting goal or preference the user just stated, otherwise empty."
+        // The instructions alone usually get the right shape too.
+        return try Verdict(serverText: await complete(model: model, instructions: instructions + shape, messages: messages, trying: [["response_format": schema].merging(Self.quick) { $1 }, Self.quick, [:]]))
+    }
+
+    func reply(model: String, instructions: String, messages: [ChatMessage]) async throws -> ChatReply {
+        let schema: [String: Any] = ["type": "json_schema", "json_schema": ["name": "reply", "strict": true, "schema": ChatReply.jsonSchema]]
+        let shape = "\n\nAnswer only with JSON: {\"about\": \"usingTheApp\" | \"theirTime\" | \"somethingElse\", \"reply\": string}. \"about\": \(Topic.guide)"
+        return ChatReply(serverText: try await complete(model: model, instructions: instructions + shape, messages: messages, trying: [["response_format": schema].merging(Self.quick) { $1 }, Self.quick, [:]]))
     }
 
     func chat(model: String, instructions: String, messages: [ChatMessage]) async throws -> String {
-        try await complete(model: model, instructions: instructions, messages: messages).strippingReasoning
+        try await complete(model: model, instructions: instructions, messages: messages, trying: [Self.quick, [:]]).strippingReasoning
     }
 
-    private func complete(model: String, instructions: String, messages: [ChatMessage], options: [String: Any] = [:]) async throws -> String {
+    /// Thinking first takes a small model minutes, for two sentences.
+    private static var quick: [String: Any] { ["reasoning_effort": "none"] }
+
+    /// Servers differ in what they know, so the next options are tried when some are refused.
+    private func complete(model: String, instructions: String, messages: [ChatMessage], trying attempts: [[String: Any]]) async throws -> String {
+        for options in attempts.dropLast() {
+            do { return try await complete(model: model, instructions: instructions, messages: messages, options: options) } catch GatekeeperError.server(let code, _) where [400, 422, 501].contains(code) {}
+        }
+        return try await complete(model: model, instructions: instructions, messages: messages, options: attempts.last ?? [:])
+    }
+
+    private func complete(model: String, instructions: String, messages: [ChatMessage], options: [String: Any]) async throws -> String {
         guard !model.isEmpty else { throw GatekeeperError.noModel }
         var body: [String: Any] = [
             "model": model, "stream": false,

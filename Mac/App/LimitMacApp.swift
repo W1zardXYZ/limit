@@ -145,7 +145,7 @@ struct MainView: View {
 
 private struct ThisMacView: View {
     @Environment(Limit.self) private var limit
-    @State private var windowsAllowed = WindowAction.isAllowed
+    @State private var windowsAllowed = Accessibility.isAllowed
     @State private var permissions: [Browser: Browser.Permission] = [:]
     @State private var code: String?
     @State private var usesOther = false
@@ -182,8 +182,8 @@ private struct ThisMacView: View {
                     Text("Limit looks at the address of the front tab and covers guarded sites where the extension is missing or switched off. Addresses never leave this Mac.").font(.callout).foregroundStyle(.secondary)
                 }
                 section("Apps") {
-                    row("Close and minimize windows", detail: windowsAllowed ? "Allowed" : "Lets the buttons on a cover do that. Without it they hide the app.") {
-                        if windowsAllowed { Image(systemName: "checkmark.circle.fill").foregroundStyle(.sage).accessibilityLabel("Allowed") } else { Button("Allow") { WindowAction.askPermission() } }
+                    row("Fit covers and close windows", detail: windowsAllowed ? "Allowed" : "Covers then fit a browser's page exactly, and their buttons can close and minimize windows. Without it the buttons hide the app.") {
+                        if windowsAllowed { Image(systemName: "checkmark.circle.fill").foregroundStyle(.sage).accessibilityLabel("Allowed") } else { Button("Allow") { Accessibility.askPermission() } }
                     }
                 }
                 section("Start") { Toggle(isOn: $limit.opensAtLogin) { Text("Open Limit at login").frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch) }
@@ -199,7 +199,7 @@ private struct ThisMacView: View {
         .task {
             // Answers given in System Settings and browsers opened meanwhile show up by themselves.
             while !Task.isCancelled {
-                windowsAllowed = WindowAction.isAllowed
+                windowsAllowed = Accessibility.isAllowed
                 for browser in Browser.installed { permissions[browser] = await browser.permission(asking: false) }
                 try? await Task.sleep(for: .seconds(2))
             }

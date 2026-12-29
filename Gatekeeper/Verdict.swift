@@ -8,6 +8,40 @@ struct Verdict: Codable, Equatable, Sendable {
     var decision: Decision
     var minutes: Int
     var remember: String
+    /// What the last message is about, `nil` when the model didn't say.
+    var about: Topic?
+}
+
+/// Said by the model before it answers, so that it notices what isn't its job.
+enum Topic: String, Codable, Sendable {
+    case usingTheApp, theirTime, somethingElse
+
+    static let guide = "What the user's last message is about. usingTheApp: they want to open an app or site and may say what for. theirTime: they talk about their day, habits, focus, sleep, mood, plans or goals. somethingElse: they ask you for a fact, sum, recipe, translation, text, code, joke, tip or anything else a search engine or assistant would answer, whatever reason they give."
+    static var jsonSchema: [String: Any] { ["type": "string", "enum": ["usingTheApp", "theirTime", "somethingElse"], "description": guide] }
+}
+
+/// The same for an open chat.
+struct ChatReply: Equatable, Sendable {
+    var about: Topic?
+    var reply: String
+
+    /// A model that only talks is still understood.
+    init(serverText: String) {
+        struct Loose: Decodable { var about: Topic?; var reply: String }
+        let loose: Loose? = serverText.jsonObject()
+        self.init(about: loose?.about, reply: loose?.reply ?? serverText.strippingReasoning)
+    }
+
+    init(about: Topic?, reply: String) { (self.about, self.reply) = (about, reply) }
+
+    static var jsonSchema: [String: Any] {
+        [
+            "type": "object",
+            "properties": ["about": Topic.jsonSchema, "reply": ["type": "string", "description": "What you say to the user."]],
+            "required": ["about", "reply"],
+            "additionalProperties": false,
+        ]
+    }
 }
 
 extension Verdict {
@@ -22,26 +56,23 @@ extension Verdict {
 
     /// Reads a server's answer, tolerating reasoning blocks and Markdown fences around the JSON.
     init(serverText: String) throws {
-        let text = serverText.strippingReasoning
-        guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end else {
-            throw GatekeeperError.unreadableAnswer
-        }
-        struct Loose: Decodable { var reply: String; var decision: Decision; var minutes: Double?; var remember: String? }
-        guard let loose = try? JSONDecoder().decode(Loose.self, from: Data(text[start...end].utf8)) else { throw GatekeeperError.unreadableAnswer }
+        struct Loose: Decodable { var about: Topic?; var reply: String; var decision: Decision; var minutes: Double?; var remember: String? }
+        guard let loose: Loose = serverText.jsonObject() else { throw GatekeeperError.unreadableAnswer }
         let minutes = loose.minutes.map { Int(max(0, min($0, 1440))) } ?? 0
-        self.init(reply: loose.reply, decision: loose.decision, minutes: minutes, remember: loose.remember ?? "")
+        self.init(reply: loose.reply, decision: loose.decision, minutes: minutes, remember: loose.remember ?? "", about: loose.about)
     }
 
     static var jsonSchema: [String: Any] {
         [
             "type": "object",
             "properties": [
+                "about": Topic.jsonSchema,
                 "reply": ["type": "string", "description": "What you say to the user. At most two short sentences."],
                 "decision": ["type": "string", "enum": ["ask", "pass", "hold"]],
                 "minutes": ["type": "integer", "description": "Length of the pass. 0 unless the decision is pass."],
                 "remember": ["type": "string", "description": "A lasting goal or preference the user just stated. Empty if there is none."],
             ],
-            "required": ["reply", "decision", "minutes", "remember"],
+            "required": ["about", "reply", "decision", "minutes", "remember"],
             "additionalProperties": false,
         ]
     }
@@ -59,6 +90,12 @@ extension GatekeeperProfile {
 extension String {
     var strippingReasoning: String {
         replacing(/(?s)<think>.*?<\/think>/, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    fileprivate func jsonObject<Value: Decodable>() -> Value? {
+        let text = strippingReasoning
+        guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end else { return nil }
+        return try? JSONDecoder().decode(Value.self, from: Data(text[start...end].utf8))
     }
 }
 

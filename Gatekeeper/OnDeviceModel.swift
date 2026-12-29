@@ -1,12 +1,20 @@
 #if canImport(FoundationModels)
 import FoundationModels
 
+@Generable
+private enum About {
+    case usingTheApp, theirTime, somethingElse
+    var topic: Topic { switch self { case .usingTheApp: .usingTheApp; case .theirTime: .theirTime; case .somethingElse: .somethingElse } }
+}
+
 /// `Verdict` as Apple's model fills it in.
 @Generable
 private struct Answer {
     @Generable
     enum Decision { case ask, pass, hold }
 
+    @Guide(description: "\(Topic.guide)")
+    var about: About
     @Guide(description: "What you say to the user. At most two short sentences.")
     var reply: String
     @Guide(description: "ask: you need to know more. pass: grant temporary access. hold: keep the app closed.")
@@ -18,8 +26,16 @@ private struct Answer {
 
     var verdict: Verdict {
         let decision: Verdict.Decision = switch decision { case .ask: .ask; case .pass: .pass; case .hold: .hold }
-        return Verdict(reply: reply, decision: decision, minutes: minutes, remember: remember)
+        return Verdict(reply: reply, decision: decision, minutes: minutes, remember: remember, about: about.topic)
     }
+}
+
+@Generable
+private struct Talk {
+    @Guide(description: "\(Topic.guide)")
+    var about: About
+    @Guide(description: "What you say to the user.")
+    var reply: String
 }
 
 enum OnDeviceModel {
@@ -36,6 +52,13 @@ enum OnDeviceModel {
 
     static func verdict(instructions: String, messages: [ChatMessage]) async throws -> Verdict {
         try await explainingFailure { try await session(instructions).respond(to: transcript(messages), generating: Answer.self).content.verdict }
+    }
+
+    static func reply(instructions: String, messages: [ChatMessage]) async throws -> ChatReply {
+        try await explainingFailure {
+            let talk = try await session(instructions).respond(to: transcript(messages), generating: Talk.self).content
+            return ChatReply(about: talk.about.topic, reply: talk.reply)
+        }
     }
 
     static func chat(instructions: String, messages: [ChatMessage]) async throws -> String {
@@ -56,7 +79,7 @@ enum OnDeviceModel {
 
     /// The model's context is small, so each turn sends only the recent exchange.
     private static func transcript(_ messages: [ChatMessage]) -> String {
-        messages.suffix(8).map { ($0.role == .user ? "User: " : "You: ") + $0.text }.joined(separator: "\n") + "\n\nAnswer the user's last message."
+        messages.suffix(8).map { ($0.role == .user ? "User: " : "You: ") + $0.text }.joined(separator: "\n") + "\n\nReact to the user's last message as the gatekeeper you are."
     }
 }
 #else
@@ -64,6 +87,7 @@ enum OnDeviceModel {
 enum OnDeviceModel {
     static let problem: String? = "This server has no built-in model. Connect one under Gatekeeper, AI model."
     static func verdict(instructions: String, messages: [ChatMessage]) async throws -> Verdict { throw GatekeeperError.onDeviceUnavailable(problem!) }
+    static func reply(instructions: String, messages: [ChatMessage]) async throws -> ChatReply { throw GatekeeperError.onDeviceUnavailable(problem!) }
     static func chat(instructions: String, messages: [ChatMessage]) async throws -> String { throw GatekeeperError.onDeviceUnavailable(problem!) }
 }
 #endif

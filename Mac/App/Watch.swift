@@ -74,7 +74,7 @@ final class Watch {
             }
             closed[target] = service
         }
-        covers.show(closed)
+        await covers.show(closed)
     }
 
     private func noteChanges() {

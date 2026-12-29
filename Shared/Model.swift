@@ -163,6 +163,8 @@ struct GatekeeperProfile: Codable, Hashable, Sendable {
     var strictness = 3
     var instructions = ""
     var memory: [String] = []
+    /// The user's own version of the starting prompt, `nil` for the one Limit comes with.
+    var prompt: String?
 
     static let strictnessTitles = ["Lenient", "Open to reason", "Balanced", "Firm", "Very firm"]
     var strictnessTitle: String { Self.strictnessTitles[strictness - 1] }

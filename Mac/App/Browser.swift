@@ -34,12 +34,25 @@ struct Browser: Hashable, Identifiable, Sendable {
         }
     }
 
+    struct Margins: Equatable, Sendable { var top = 0.0, leading = 0.0, bottom = 0.0, trailing = 0.0 }
+
     struct Page: Equatable, Sendable { var url: URL; var title: String }
 
     @concurrent
     func frontPage(of process: pid_t) async -> Page? {
         guard let text = ask(process, for: address), let url = URL(string: text) else { return nil }
         return Page(url: url, title: ask(process, for: "pnam") ?? "")
+    }
+
+    /// How far the page is from the edges of its window. Tabs and tools stay free, since only the page is meant.
+    @concurrent
+    func margins(of window: CGRect, process: pid_t, isFullScreen: Bool) async -> Margins {
+        if let page = Accessibility.page(of: process, in: window) {
+            return Margins(top: page.minY - window.minY, leading: page.minX - window.minX, bottom: window.maxY - page.maxY, trailing: window.maxX - page.maxX)
+        }
+        // Without the permission to look closer: about as big as these usually are.
+        let hasSideBar = id == "company.thebrowser.dia" && ask(process, for: "DiTL", of: Self.frontWindow) == "sidebar"
+        return Margins(top: isFullScreen ? 0 : 44, leading: hasSideBar ? 240 : 0)
     }
 
     @concurrent
@@ -50,15 +63,14 @@ struct Browser: Hashable, Identifiable, Sendable {
         return reply.paramDescriptor(forKeyword: "errn".code)?.int32Value ?? 0 == 0
     }
 
-    private func ask(_ process: pid_t, for property: String) -> String? {
+    private func ask(_ process: pid_t, for property: String, of container: NSAppleEventDescriptor? = nil) -> String? {
         let event = NSAppleEventDescriptor(eventClass: "core".code, eventID: "getd".code, targetDescriptor: .init(processIdentifier: process), returnID: -1, transactionID: 0)
-        event.setParam(Self.property(property, of: frontTab), forKeyword: "----".code)
+        event.setParam(Self.property(property, of: container ?? frontTab), forKeyword: "----".code)
         return (try? event.sendEvent(options: .waitForReply, timeout: 2))?.paramDescriptor(forKeyword: "----".code)?.stringValue
     }
 
-    private var frontTab: NSAppleEventDescriptor {
-        Self.property(tab, of: Self.specifier(want: "cwin", form: "indx", data: .init(int32: 1), in: .null()))
-    }
+    private var frontTab: NSAppleEventDescriptor { Self.property(tab, of: Self.frontWindow) }
+    private static var frontWindow: NSAppleEventDescriptor { specifier(want: "cwin", form: "indx", data: .init(int32: 1), in: .null()) }
 
     private static func property(_ name: String, of container: NSAppleEventDescriptor) -> NSAppleEventDescriptor {
         specifier(want: "prop", form: "prop", data: .init(typeCode: name.code), in: container)

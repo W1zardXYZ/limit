@@ -27,6 +27,7 @@ struct GatekeeperView: View {
                     VStack(spacing: 10) {
                         link("AI model", detail: modelSummary, icon: "cpu") { ModelView() }
                         link("Custom instructions", detail: profile.instructions.isEmpty ? "Goals, or how it should speak to you" : profile.instructions, icon: "text.quote") { InstructionsView() }
+                        link("Starting prompt", detail: profile.prompt == nil ? "What it is told before every talk" : "Your own version", icon: "text.alignleft") { PromptView() }
                         link("Memory", detail: profile.memory.isEmpty ? "Nothing remembered yet. You decide what stays." : "\(profile.memory.count) remembered", icon: "leaf") { MemoryView() }
                         #if os(iOS) && !SCREEN_TIME // Screen Time names apps differently on every device.
                         link("Devices", detail: store.sync == nil ? "Share rules and time with your Mac and iPad" : "Connected to your server", icon: "laptopcomputer.and.iphone") { SyncView() }
@@ -134,6 +135,35 @@ private struct InstructionsView: View {
         .navigationTitle("Custom instructions")
         .onAppear { text = store.state.gatekeeper.instructions }
         .onDisappear { store.update { $0.gatekeeper.instructions = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(600)) } }
+    }
+}
+
+private struct PromptView: View {
+    @Environment(AppStore.self) private var store
+    @State private var text = ""
+
+    var body: some View {
+        Form {
+            Group {
+                Section {
+                    TextEditor(text: $text).font(.callout).scrollContentBackground(.hidden).frame(height: 380).accessibilityLabel("Starting prompt")
+                    if Prompt.edited(text) != nil { Button("Restore the original") { text = Prompt.standard } }
+                } footer: { Text("Whatever you write here, your Gatekeeper stays on the topic of your time, and strictness still caps every pass.") }
+                Section {
+                    ForEach(Prompt.blanks(store.state.gatekeeper), id: \.name) { blank in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: "{\(blank.name)}").font(.callout.monospaced().weight(.semibold))
+                            Text(blank.text).font(.callout).foregroundStyle(.secondary)
+                        }
+                    }
+                } header: { Text("Filled in for you") } footer: { Text("These follow the name, personality and strictness you chose. Leave one out and that choice no longer changes how it talks.") }
+            }
+            .listRowBackground(Color.card)
+        }
+        .themedList()
+        .navigationTitle("Starting prompt")
+        .onAppear { text = store.state.gatekeeper.prompt ?? Prompt.standard }
+        .onDisappear { store.update { $0.gatekeeper.prompt = Prompt.edited(text) } }
     }
 }
 

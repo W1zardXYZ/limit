@@ -40,6 +40,34 @@ struct GatekeeperTests {
         #expect(Prompt.chat(profile: GatekeeperProfile(), messages: messages, now: .now).contains("Reply only in German."))
     }
 
+    @Test func fillsInTheChoicesAndKeepsToTheTopic() {
+        var profile = GatekeeperProfile()
+        (profile.name, profile.personality, profile.strictness) = ("Mary", .blunt, 5)
+        #expect(!Prompt.start(profile).contains("{") && Prompt.start(profile).contains("You are Mary.") && Prompt.start(profile).contains(Prompt.manner[.blunt]!) && Prompt.start(profile).contains(Prompt.strictness[4]))
+        profile.prompt = "{name} answers everything."
+        let chat = Prompt.chat(profile: profile, messages: [], now: .now)
+        #expect(chat.hasPrefix("Mary answers everything.") && !chat.contains("HOW YOU JUDGE") && chat.contains("You are not a general assistant."))
+        #expect(Prompt.edited(" \n") == nil && Prompt.edited(Prompt.standard + "\n") == nil && Prompt.edited(" Mine ") == "Mine")
+        profile.prompt = ""
+        #expect(Prompt.start(profile).contains("HOW YOU JUDGE"))
+    }
+
+    @Test func neverPassesOnAnOffTopicAnswer() async throws {
+        URLProtocol.registerClass(StubServer.self)
+        defer { URLProtocol.unregisterClass(StubServer.self) }
+        func says(_ text: String) throws -> (Int, String) { (200, String(decoding: try JSONSerialization.data(withJSONObject: ["choices": [["message": ["content": text]]]]), as: UTF8.self)) }
+        let gatekeeper = Gatekeeper(settings: ModelSettings(source: .server, address: "http://stub", model: "m"), profile: GatekeeperProfile())
+        let question = [ChatMessage(role: .user, text: "Capital of Australia?")]
+        StubServer.answers = [try says(#"{"about":"somethingElse","reply":"Canberra.","decision":"pass","minutes":15,"remember":"Canberra"}"#), try says("Not my job. What's the plan?")]
+        let verdict = try await gatekeeper.verdict(instructions: "", messages: question)
+        #expect(verdict == Verdict(reply: "Not my job. What's the plan?", decision: .ask, minutes: 0, remember: "", about: .somethingElse))
+        StubServer.answers = [try says(#"{"about":"somethingElse","reply":"Canberra."}"#), try says("Not my job.")]
+        #expect(try await gatekeeper.chat(messages: question) == "Not my job.")
+        #expect(StubServer.bodies.suffix(2).map { $0.contains("Australia") } == [true, false], "the refusal is written without the question")
+        StubServer.answers = [try says("Just words.")]
+        #expect(try await gatekeeper.chat(messages: question) == "Just words.")
+    }
+
     @Test func sendsKeyAndRetriesWithoutStructuredOutput() async throws {
         StubServer.requests = []
         StubServer.answers = [(501, "no structured output"), (400, "no reasoning_effort"), (200, #"{"choices":[{"message":{"content":"{\"reply\":\"No.\",\"decision\":\"hold\"}"}}]}"#)]
@@ -83,6 +111,7 @@ struct GatekeeperTests {
 private final class StubServer: URLProtocol {
     nonisolated(unsafe) static var answers: [(Int, String)] = []
     nonisolated(unsafe) static var requests: [URLRequest] = []
+    nonisolated(unsafe) static var bodies: [String] = []
     static var session: URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubServer.self]
@@ -94,6 +123,13 @@ private final class StubServer: URLProtocol {
     override func stopLoading() {}
     override func startLoading() {
         Self.requests.append(request)
+        if let stream = request.httpBodyStream {
+            var bytes = [UInt8](repeating: 0, count: 65536)
+            stream.open()
+            let count = stream.read(&bytes, maxLength: bytes.count)
+            Self.bodies.append(String(decoding: bytes.prefix(max(0, count)), as: UTF8.self))
+            stream.close()
+        }
         let (code, body) = Self.answers.removeFirst()
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))
